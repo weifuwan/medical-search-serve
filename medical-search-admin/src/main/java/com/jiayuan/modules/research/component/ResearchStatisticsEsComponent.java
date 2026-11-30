@@ -29,7 +29,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -101,11 +100,7 @@ public class ResearchStatisticsEsComponent {
         result.put("visitEndDate", formatDate(metric(visitResponse.getAggregations(), "visit_end")));
         result.put("hospitalCount", cardinalityValue(patientResponse, "hospital_count"));
         result.put("fieldCount", fieldCount);
-        result.put("fieldCountDefinition", "当前有效、启用展示且未删除的字段元数据数量");
         result.put("lastDataUpdateTime", formatDate(metric(updateResponse.getAggregations(), "last_update")));
-        result.put("countAccuracy", "患者数、就诊数及机构数使用 Cardinality 近似去重，适合首页概览；科研精确结果应使用 Composite 聚合");
-        result.put("hospitalCountDefinition", "patient.hospital_id 去重数，表示接入机构数，不代表接入系统数");
-        result.put("dateRangeNote", "患者总数按全量有效患者统计；传入日期范围只影响就诊数量和病历时间跨度");
         return result;
     }
 
@@ -126,7 +121,6 @@ public class ResearchStatisticsEsComponent {
         result.put("totalVisits", cardinalityValue(response, "total_visits"));
         result.put("totalPatients", cardinalityValue(response, "total_patients"));
         result.put("totalRecords", totalHits(response));
-        result.put("countAccuracy", "趋势桶中的就诊数和患者数使用 Cardinality 近似去重");
         return result;
     }
 
@@ -154,8 +148,6 @@ public class ResearchStatisticsEsComponent {
         result.put("occupation", readTermsWithDistinct(response, "occupation", "patients"));
         result.put("insurance", readTermsWithDistinct(response, "insurance", "patients"));
         result.put("ageDistribution", Collections.emptyList());
-        result.put("ageDistributionNote", "patient.birth_time 为 date，但当前 Mapping 没有数值年龄字段；ms_visit_record.age 为 text，暂不对其做数值区间聚合");
-        result.put("countAccuracy", "各画像分组中的患者数使用 empi_id Cardinality 近似去重");
         return result;
     }
 
@@ -180,7 +172,6 @@ public class ResearchStatisticsEsComponent {
         result.put("totalOperationRecords", totalHits(response));
         result.put("operationTypes", labelTerms(readTerms(response, "operation_types"), labels));
         result.put("trend", readHistogramWithTerms(response, "trend", "operation_types", labels));
-        result.put("historyCompletenessNote", "只有在 patient 索引保留每次操作事件文档时，记录数才代表历史操作次数；若每个患者仅保留当前状态，则该接口反映当前文档中的操作类型分布");
         return result;
     }
 
@@ -234,11 +225,6 @@ public class ResearchStatisticsEsComponent {
         result.put("settlementStatuses", readTerms(settlement, "settlement_statuses"));
         result.put("settledAmount", filterMetric(settlement, "settled", "amount"));
         result.put("refundedSettlementAmount", filterMetric(settlement, "refunded", "amount"));
-        result.put("notes", Arrays.asList(
-                "挂号量按 refund_flag 区分挂号与退号事件，不将退号事件混入有效挂号数",
-                "门诊收费仅将 charge_status=2 作为已缴费金额，charge_status=3 单独展示退费金额",
-                "处方数量按 recipel_id 去重，处方明细数量按 detail_recipel_detailid 去重"
-        ));
         return result;
     }
 
@@ -281,11 +267,6 @@ public class ResearchStatisticsEsComponent {
         result.put("diagnosisRecords", totalHits(diagnosis));
         result.put("uniqueDiagnosisRecords", cardinalityValue(diagnosis, "diagnosis_ids"));
         result.put("paidChargeAmount", filterMetric(charge, "paid", "amount"));
-        result.put("notes", Arrays.asList(
-                "住院首页指标按出院日期筛选；未出院且没有 out_hospital_date 的病例不进入该时间范围统计",
-                "平均住院天数、平均费用以住院病案首页记录为统计粒度",
-                "再入院统计使用 same_diag_in=1 标志，不等同于基于完整患者轨迹重新计算的再入院率"
-        ));
         return result;
     }
 
@@ -293,11 +274,6 @@ public class ResearchStatisticsEsComponent {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("outpatient", diseaseBuckets(MZ_DIAGNOSIS, request));
         result.put("inpatient", diseaseBuckets(ZY_DIAGNOSIS, request));
-        result.put("notes", Arrays.asList(
-                "门诊和住院分别统计，避免同一患者跨索引重复后将患者数直接相加",
-                "患者数和病例数分别按 patient_id、visit_no 去重，使用 Cardinality 近似算法",
-                "默认包含有效的主要及次要诊断记录；如需仅统计主要诊断，应另行明确两类索引的主次诊断编码口径"
-        ));
         return result;
     }
 
@@ -352,11 +328,6 @@ public class ResearchStatisticsEsComponent {
         result.put("averageTemperature", metric(vital.getAggregations(), "average_temperature"));
         result.put("averagePulse", metric(vital.getAggregations(), "average_pulse"));
         result.put("averageSystolicPressure", metric(vital.getAggregations(), "average_systolic_pressure"));
-        result.put("notes", Arrays.asList(
-                "检验异常按 cdr_laboratory_report_detail.abnormal_tips 统计，9（不确定）单独保留",
-                "检查结果按 item_result_flag 统计，9（不确定）单独保留",
-                "生命体征均值是测量记录均值，不是患者级均值；transfusion_volume 当前为 text，暂不汇总输血总量"
-        ));
         return result;
     }
 
