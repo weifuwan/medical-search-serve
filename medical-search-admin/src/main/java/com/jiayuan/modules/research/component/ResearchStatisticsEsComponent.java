@@ -71,7 +71,6 @@ public class ResearchStatisticsEsComponent {
     private static final String OUTPATIENT_MEDICAL_RECORD = "cdr_outpatientmedicalrecord";
     private static final String CHECK_APPLY = "cdr_check_applyinfo";
     private static final String LAB_APPLY = "cdr_laboratory_applyinfo";
-    private static final String LAB_REPORT_INFO = "cdr_laboratory_report_info";
     private static final String INPATIENT_ADMISSION_RECORD = "cdr_emr_admissionrecord";
     private static final String DISCHARGE_SUMMARY = "cdr_emr_discharged_briefrecord";
     private static final String FIRST_COURSE_RECORD = "cdr_emr_firstrecord";
@@ -255,13 +254,11 @@ public class ResearchStatisticsEsComponent {
     }
 
     /**
-     * 医技业务增量，仅返回检验、检查四项记录数量。
+     * 医技业务增量，仅返回检验申请、检查申请及检查报告三项记录数量。
      */
     public MedicalTechSummaryDTO medicalTechSummary(ResearchStatisticsSummaryRequest request) {
         long laboratoryApplications = count(LAB_APPLY,
                 activeQuery("author_time", request, "delete_flag"));
-        long laboratoryResults = count(LAB_REPORT_INFO,
-                activeQuery("report_date", request, "delete_flag"));
         long examinationApplications = count(CHECK_APPLY,
                 activeQuery("apply_time", request, "delete_flag"));
         long examinationReports = count(CHECK_REPORT,
@@ -269,7 +266,6 @@ public class ResearchStatisticsEsComponent {
 
         MedicalTechSummaryDTO result = new MedicalTechSummaryDTO();
         result.setLaboratoryApplications(laboratoryApplications);
-        result.setLaboratoryResults(laboratoryResults);
         result.setExaminationApplications(examinationApplications);
         result.setExaminationReports(examinationReports);
         return result;

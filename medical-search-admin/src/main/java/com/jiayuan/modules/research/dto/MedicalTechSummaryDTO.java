@@ -15,10 +15,6 @@ public class MedicalTechSummaryDTO {
     @ApiModelProperty("新增检验申请数")
     private long laboratoryApplications;
 
-    /** 检验报告记录数。 */
-    @ApiModelProperty("新增检验结果数")
-    private long laboratoryResults;
-
     /** 检查申请记录数。 */
     @ApiModelProperty("新增检查申请数")
     private long examinationApplications;

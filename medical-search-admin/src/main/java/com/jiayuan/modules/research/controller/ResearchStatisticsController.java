@@ -78,7 +78,7 @@ public class ResearchStatisticsController {
     }
 
     @GetMapping("medical-tech-summary")
-    @ApiOperation("医技业务增量汇总：检验申请、检验结果、检查申请及检查报告")
+    @ApiOperation("医技业务增量汇总：检验申请、检查申请及检查报告")
     public Result<MedicalTechSummaryDTO> medicalTechSummary(
             @ModelAttribute ResearchStatisticsSummaryRequest request) {
         return Result.ok(researchStatisticsService.medicalTechSummary(request));
