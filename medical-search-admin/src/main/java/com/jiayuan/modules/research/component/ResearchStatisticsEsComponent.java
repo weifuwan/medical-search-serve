@@ -42,8 +42,8 @@ import java.util.Map;
 /**
  * ES 7.x aggregation implementation for the research data center.
  *
- * <p>All queries return aggregation results only (size=0); no patient-level
- * documents or identifiers are returned by these endpoints.</p>
+ * <p>All queries use size=0 and return only counts or aggregation results;
+ * no patient-level documents or identifiers are returned by these endpoints.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -66,7 +66,6 @@ public class ResearchStatisticsEsComponent {
     private static final String LAB_DETAIL = "cdr_laboratory_report_detail";
     private static final String CHECK_REPORT = "cdr_check_report";
     private static final String SURGERY = "cdr_surgery_his";
-    private static final String TRANSFUSION = "cdr_emr_blood_transrecord";
     private static final String CRITICAL_VALUE = "cdr_criticalvalue_report";
     private static final String ADVERSE_EVENT = "cdr_aers_reportcard";
     private static final String VITAL_SIGNS = "cdr_emr_vitalsigns_measurerecord";
@@ -240,9 +239,9 @@ public class ResearchStatisticsEsComponent {
         long dischargeSummaries = count(DISCHARGE_SUMMARY,
                 dateQuery("record_createdate", request));
 
-        long courseRecords = count(FIRST_COURSE_RECORD, dateQuery("record_createdate", request))
-                + count(DAILY_COURSE_RECORD, dateQuery("record_createdate", request))
-                + count(POST_OPERATION_FIRST_COURSE_RECORD, dateQuery("record_createdate", request));
+        long courseRecords = count(new String[]{
+                FIRST_COURSE_RECORD, DAILY_COURSE_RECORD, POST_OPERATION_FIRST_COURSE_RECORD
+        }, dateQuery("record_createdate", request));
 
         long medicalOrders = count(DRUG_ORDER,
                 activeQuery("order_issuedate", request, "delete_flag"))
@@ -252,15 +251,13 @@ public class ResearchStatisticsEsComponent {
         long nursingRecords = count(NURSING_RECORD,
                 dateQuery("record_createdate", request));
 
-        long surgeryRecords = count(GENERAL_SURGERY_RECORD,
-                dateQuery("operation_begindate", request))
-                + count(ANESTHESIA_SURGERY_RECORD,
-                dateQuery("operation_begindate", request));
+        long surgeryRecords = count(new String[]{
+                GENERAL_SURGERY_RECORD, ANESTHESIA_SURGERY_RECORD
+        }, dateQuery("operation_begindate", request));
 
-        long anesthesiaAndPostoperativeFollowUps = count(ANESTHESIA_RECORD,
-                dateQuery("record_createdate", request))
-                + count(ANESTHESIA_POST_RECORD,
-                dateQuery("record_createdate", request));
+        long anesthesiaAndPostoperativeFollowUps = count(new String[]{
+                ANESTHESIA_RECORD, ANESTHESIA_POST_RECORD
+        }, dateQuery("record_createdate", request));
 
         InpatientSummaryDTO result = new InpatientSummaryDTO();
         result.setInpatientCaseFiles(caseFiles);
@@ -335,6 +332,10 @@ public class ResearchStatisticsEsComponent {
      */
     private long count(String index, QueryBuilder query) {
         return totalHits(search(index, query));
+    }
+
+    private long count(String[] indices, QueryBuilder query) {
+        return totalHits(search(indices, query));
     }
 
     private SearchResponse search(String index, QueryBuilder query, AggregationBuilder... aggregations) {
@@ -483,11 +484,6 @@ public class ResearchStatisticsEsComponent {
         return Double.isFinite(value) ? value : null;
     }
 
-    private Double filterMetric(SearchResponse response, String filterName, String metricName) {
-        Filter filter = response.getAggregations().get(filterName);
-        return filter == null ? null : metric(filter.getAggregations(), metricName);
-    }
-
     private long filterCount(SearchResponse response, String filterName) {
         Filter filter = response.getAggregations().get(filterName);
         return filter == null ? 0L : filter.getDocCount();
@@ -498,25 +494,6 @@ public class ResearchStatisticsEsComponent {
             return null;
         }
         return DATE_TIME_FORMAT.format(Instant.ofEpochMilli(epochMillis.longValue()));
-    }
-
-    private List<Map<String, Object>> readTerms(SearchResponse response, String name) {
-        return readTerms(response.getAggregations(), name);
-    }
-
-    private List<Map<String, Object>> readTerms(Aggregations aggregations, String name) {
-        List<Map<String, Object>> result = new ArrayList<>();
-        Terms terms = aggregations.get(name);
-        if (terms == null) {
-            return result;
-        }
-        for (Terms.Bucket bucket : terms.getBuckets()) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("key", bucket.getKeyAsString());
-            row.put("count", bucket.getDocCount());
-            result.add(row);
-        }
-        return result;
     }
 
     private List<Map<String, Object>> readTermsWithDistinct(
@@ -556,32 +533,6 @@ public class ResearchStatisticsEsComponent {
             result.add(row);
         }
         return result;
-    }
-
-    private List<Map<String, Object>> readHistogramWithTerms(
-            SearchResponse response, String histogramName, String termsName, Map<String, String> labels) {
-        List<Map<String, Object>> result = new ArrayList<>();
-        Histogram histogram = response.getAggregations().get(histogramName);
-        if (histogram == null) {
-            return result;
-        }
-        for (Histogram.Bucket bucket : histogram.getBuckets()) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("date", bucket.getKeyAsString());
-            row.put("recordCount", bucket.getDocCount());
-            row.put("operationTypes", labelTerms(readTerms(bucket.getAggregations(), termsName), labels));
-            result.add(row);
-        }
-        return result;
-    }
-
-    private List<Map<String, Object>> labelTerms(
-            List<Map<String, Object>> rows, Map<String, String> labels) {
-        for (Map<String, Object> row : rows) {
-            String key = String.valueOf(row.get("key"));
-            row.put("label", labels.getOrDefault(key, "其他"));
-        }
-        return rows;
     }
 
     private String firstTermKey(Aggregations aggregations, String name) {
