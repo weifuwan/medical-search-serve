@@ -34,6 +34,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -178,7 +179,7 @@ public class ResearchStatisticsEsComponent {
     public EmpiOperationsSummaryDTO empiOperations(ResearchStatisticsSummaryRequest request) {
         SearchResponse response = search(PATIENT, activeQuery("operate_time", request, "delete_flag"),
                 AggregationBuilders.filter("new_master_patients",
-                        QueryBuilders.termsQuery("operate_type", 1, 2, 3)),
+                        QueryBuilders.termsQuery("operate_type", Arrays.asList(1, 2, 3))),
                 AggregationBuilders.filter("merged_patients",
                         QueryBuilders.termQuery("operate_type", 5)),
                 AggregationBuilders.filter("split_patients",
