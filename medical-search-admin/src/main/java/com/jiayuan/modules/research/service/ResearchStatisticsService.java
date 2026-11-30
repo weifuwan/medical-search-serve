@@ -1,6 +1,11 @@
 package com.jiayuan.modules.research.service;
 
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
+import com.jiayuan.modules.research.dto.ResearchStatisticsSummaryRequest;
+import com.jiayuan.modules.research.dto.EmpiOperationsSummaryDTO;
+import com.jiayuan.modules.research.dto.OutpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.InpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.MedicalTechSummaryDTO;
 
 import java.util.Map;
 
@@ -15,13 +20,13 @@ public interface ResearchStatisticsService {
 
     Map<String, Object> patientProfile(ResearchStatisticsRequest request);
 
-    Map<String, Object> empiOperations(ResearchStatisticsRequest request);
+    EmpiOperationsSummaryDTO empiOperations(ResearchStatisticsSummaryRequest request);
 
-    Map<String, Object> outpatientSummary(ResearchStatisticsRequest request);
+    OutpatientSummaryDTO outpatientSummary(ResearchStatisticsSummaryRequest request);
 
-    Map<String, Object> inpatientSummary(ResearchStatisticsRequest request);
+    InpatientSummaryDTO inpatientSummary(ResearchStatisticsSummaryRequest request);
 
     Map<String, Object> diseaseDistribution(ResearchStatisticsRequest request);
 
-    Map<String, Object> medicalTechSummary(ResearchStatisticsRequest request);
+    MedicalTechSummaryDTO medicalTechSummary(ResearchStatisticsSummaryRequest request);
 }

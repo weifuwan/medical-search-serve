@@ -3,6 +3,11 @@ package com.jiayuan.modules.research.service.impl;
 import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.research.component.ResearchStatisticsEsComponent;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
+import com.jiayuan.modules.research.dto.ResearchStatisticsSummaryRequest;
+import com.jiayuan.modules.research.dto.EmpiOperationsSummaryDTO;
+import com.jiayuan.modules.research.dto.OutpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.InpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.MedicalTechSummaryDTO;
 import com.jiayuan.modules.research.service.ResearchStatisticsService;
 import com.jiayuan.modules.template.service.TableFieldService;
 import lombok.RequiredArgsConstructor;
@@ -40,18 +45,18 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
     }
 
     @Override
-    public Map<String, Object> empiOperations(ResearchStatisticsRequest request) {
-        return esComponent.empiOperations(normalize(request));
+    public EmpiOperationsSummaryDTO empiOperations(ResearchStatisticsSummaryRequest request) {
+        return esComponent.empiOperations(normalizeSummary(request));
     }
 
     @Override
-    public Map<String, Object> outpatientSummary(ResearchStatisticsRequest request) {
-        return esComponent.outpatientSummary(normalize(request));
+    public OutpatientSummaryDTO outpatientSummary(ResearchStatisticsSummaryRequest request) {
+        return esComponent.outpatientSummary(normalizeSummary(request));
     }
 
     @Override
-    public Map<String, Object> inpatientSummary(ResearchStatisticsRequest request) {
-        return esComponent.inpatientSummary(normalize(request));
+    public InpatientSummaryDTO inpatientSummary(ResearchStatisticsSummaryRequest request) {
+        return esComponent.inpatientSummary(normalizeSummary(request));
     }
 
     @Override
@@ -60,8 +65,30 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
     }
 
     @Override
-    public Map<String, Object> medicalTechSummary(ResearchStatisticsRequest request) {
-        return esComponent.medicalTechSummary(normalize(request));
+    public MedicalTechSummaryDTO medicalTechSummary(ResearchStatisticsSummaryRequest request) {
+        return esComponent.medicalTechSummary(normalizeSummary(request));
+    }
+
+    /**
+     * 校验增量汇总接口的日期范围。此类接口不需要趋势粒度或 Top N 参数。
+     */
+    private ResearchStatisticsSummaryRequest normalizeSummary(ResearchStatisticsSummaryRequest request) {
+        ResearchStatisticsSummaryRequest normalized = request == null
+                ? new ResearchStatisticsSummaryRequest()
+                : request;
+
+        LocalDate start = parseDate(normalized.getStartDate(), "开始日期");
+        LocalDate end = parseDate(normalized.getEndDate(), "结束日期");
+        if (start != null && end != null && end.isBefore(start)) {
+            throw new BizException("结束日期不能早于开始日期");
+        }
+        if (StringUtils.isNotBlank(normalized.getStartDate())) {
+            normalized.setStartDate(normalized.getStartDate().trim());
+        }
+        if (StringUtils.isNotBlank(normalized.getEndDate())) {
+            normalized.setEndDate(normalized.getEndDate().trim());
+        }
+        return normalized;
     }
 
     private ResearchStatisticsRequest normalize(ResearchStatisticsRequest request) {

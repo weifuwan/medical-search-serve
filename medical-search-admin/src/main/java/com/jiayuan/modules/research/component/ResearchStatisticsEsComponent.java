@@ -2,6 +2,11 @@ package com.jiayuan.modules.research.component;
 
 import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
+import com.jiayuan.modules.research.dto.ResearchStatisticsSummaryRequest;
+import com.jiayuan.modules.research.dto.EmpiOperationsSummaryDTO;
+import com.jiayuan.modules.research.dto.OutpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.InpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.MedicalTechSummaryDTO;
 import lombok.RequiredArgsConstructor;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
@@ -65,6 +70,23 @@ public class ResearchStatisticsEsComponent {
     private static final String CRITICAL_VALUE = "cdr_criticalvalue_report";
     private static final String ADVERSE_EVENT = "cdr_aers_reportcard";
     private static final String VITAL_SIGNS = "cdr_emr_vitalsigns_measurerecord";
+
+    private static final String OUTPATIENT_MEDICAL_RECORD = "cdr_outpatientmedicalrecord";
+    private static final String CHECK_APPLY = "cdr_check_applyinfo";
+    private static final String LAB_APPLY = "cdr_laboratory_applyinfo";
+    private static final String LAB_REPORT_INFO = "cdr_laboratory_report_info";
+    private static final String INPATIENT_ADMISSION_RECORD = "cdr_emr_admissionrecord";
+    private static final String DISCHARGE_SUMMARY = "cdr_emr_discharged_briefrecord";
+    private static final String FIRST_COURSE_RECORD = "cdr_emr_firstrecord";
+    private static final String DAILY_COURSE_RECORD = "cdr_emr_dailyrecord";
+    private static final String POST_OPERATION_FIRST_COURSE_RECORD = "cdr_emr_firstrecord_afteropreation";
+    private static final String DRUG_ORDER = "cdr_zy_drugorder";
+    private static final String OTHER_ORDER = "cdr_zy_otherorder";
+    private static final String NURSING_RECORD = "cdr_emr_general_nurserecord";
+    private static final String GENERAL_SURGERY_RECORD = "cdr_emr_general_surgeryrecord";
+    private static final String ANESTHESIA_SURGERY_RECORD = "cdr_emr_sm_surgeryrecord";
+    private static final String ANESTHESIA_RECORD = "cdr_emr_anesthesiarecord";
+    private static final String ANESTHESIA_POST_RECORD = "cdr_emr_anesthesia_postrecord";
 
     private static final String[] UPDATE_TIME_INDICES = {
             PATIENT, MZ_REGISTER, MZ_VISIT, MZ_DIAGNOSIS, MZ_PRESCRIPTION,
@@ -151,124 +173,108 @@ public class ResearchStatisticsEsComponent {
         return result;
     }
 
-    public Map<String, Object> empiOperations(ResearchStatisticsRequest request) {
-        QueryBuilder query = dateQuery("operate_time", request);
-        SearchResponse response = search(PATIENT, query,
-                terms("operation_types", "operate_type", 20),
-                dateHistogram("trend", "operate_time", request.getInterval())
-                        .subAggregation(terms("operation_types", "operate_type", 20)));
+    /**
+     * EMPI 四项业务增量。operate_type：1/2/3 为新增主索引患者，5 合并，6 拆分，7 疑似确认（去重）。
+     */
+    public EmpiOperationsSummaryDTO empiOperations(ResearchStatisticsSummaryRequest request) {
+        SearchResponse response = search(PATIENT, activeQuery("operate_time", request, "delete_flag"),
+                AggregationBuilders.filter("new_master_patients",
+                        QueryBuilders.termsQuery("operate_type", 1, 2, 3)),
+                AggregationBuilders.filter("merged_patients",
+                        QueryBuilders.termQuery("operate_type", 5)),
+                AggregationBuilders.filter("split_patients",
+                        QueryBuilders.termQuery("operate_type", 6)),
+                AggregationBuilders.filter("deduplicated_records",
+                        QueryBuilders.termQuery("operate_type", 7)));
 
-        Map<String, String> labels = new LinkedHashMap<>();
-        labels.put("1", "初次导入");
-        labels.put("2", "增量导入");
-        labels.put("3", "创建患者");
-        labels.put("4", "更新患者");
-        labels.put("5", "合并患者");
-        labels.put("6", "拆分患者");
-        labels.put("7", "疑似确认");
-        labels.put("8", "疑似解除");
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("totalOperationRecords", totalHits(response));
-        result.put("operationTypes", labelTerms(readTerms(response, "operation_types"), labels));
-        result.put("trend", readHistogramWithTerms(response, "trend", "operation_types", labels));
+        EmpiOperationsSummaryDTO result = new EmpiOperationsSummaryDTO();
+        result.setNewMasterPatients(filterCount(response, "new_master_patients"));
+        result.setMergedPatients(filterCount(response, "merged_patients"));
+        result.setSplitPatients(filterCount(response, "split_patients"));
+        result.setDeduplicatedRecords(filterCount(response, "deduplicated_records"));
         return result;
     }
 
-    public Map<String, Object> outpatientSummary(ResearchStatisticsRequest request) {
-        SearchResponse register = search(MZ_REGISTER, dateQuery("register_refund_time", request),
-                terms("refund_types", "refund_flag", 10));
 
-        SearchResponse visit = search(MZ_VISIT, activeQuery("visit_time", request, "delete_flag"),
-                terms("return_visits", "return_visit", 10),
-                terms("visit_statuses", "visit_status_code", 10));
 
-        SearchResponse diagnosis = search(MZ_DIAGNOSIS, activeQuery("record_time", request, "delete_flag"),
-                cardinality("diagnosis_ids", "diagnosed_id.keyword"));
+    /**
+     * 门诊业务增量，仅返回页面展示的四个数量。
+     * 门诊检查申请/报告为检查申请主表与检查报告表中 domain_id=01 的记录数之和。
+     */
+    public OutpatientSummaryDTO outpatientSummary(ResearchStatisticsSummaryRequest request) {
+        long visitRecords = count(MZ_VISIT,
+                activeQuery("visit_time", request, "delete_flag"));
+        long medicalRecords = count(OUTPATIENT_MEDICAL_RECORD,
+                activeQuery("creattime", request, "delete_flag"));
 
         BoolQueryBuilder prescriptionQuery = QueryBuilders.boolQuery()
                 .filter(dateQuery("record_time", request))
                 .mustNot(QueryBuilders.termQuery("detail_delete_flag", 1));
-        SearchResponse prescription = search(MZ_PRESCRIPTION, prescriptionQuery,
-                cardinality("prescriptions", "recipel_id.keyword"),
-                cardinality("prescription_details", "detail_recipel_detailid.keyword"));
+        long prescriptions = count(MZ_PRESCRIPTION, prescriptionQuery);
 
-        SearchResponse charge = search(MZ_CHARGE, activeQuery("charge_happentime", request, "delete_flag"),
-                terms("charge_statuses", "charge_status", 10),
-                AggregationBuilders.filter("paid", QueryBuilders.termQuery("charge_status", 2))
-                        .subAggregation(AggregationBuilders.sum("amount").field("detail_item_received")),
-                AggregationBuilders.filter("refunded", QueryBuilders.termQuery("charge_status", 3))
-                        .subAggregation(AggregationBuilders.sum("amount").field("detail_item_received")));
+        long outpatientCheckApplications = count(CHECK_APPLY,
+                outpatientQuery("apply_time", request, "delete_flag"));
+        long outpatientCheckReports = count(CHECK_REPORT,
+                outpatientQuery("report_date", request, "delete_flag"));
 
-        SearchResponse settlement = search(MZ_SETTLEMENT, activeQuery("settle_time", request, "delete_flag"),
-                terms("settlement_statuses", "settle_status", 10),
-                AggregationBuilders.filter("settled", QueryBuilders.termQuery("settle_status", 1))
-                        .subAggregation(AggregationBuilders.sum("amount").field("settle_total_money")),
-                AggregationBuilders.filter("refunded", QueryBuilders.termQuery("settle_status", 2))
-                        .subAggregation(AggregationBuilders.sum("amount").field("settle_total_money")));
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("registerEvents", totalHits(register));
-        result.put("registerRefundTypes", readTerms(register, "refund_types"));
-        result.put("visitRecords", totalHits(visit));
-        result.put("returnVisitTypes", readTerms(visit, "return_visits"));
-        result.put("visitStatuses", readTerms(visit, "visit_statuses"));
-        result.put("diagnosisRecords", totalHits(diagnosis));
-        result.put("uniqueDiagnosisRecords", cardinalityValue(diagnosis, "diagnosis_ids"));
-        result.put("prescriptionCount", cardinalityValue(prescription, "prescriptions"));
-        result.put("prescriptionDetailCount", cardinalityValue(prescription, "prescription_details"));
-        result.put("chargeRecords", totalHits(charge));
-        result.put("chargeStatuses", readTerms(charge, "charge_statuses"));
-        result.put("paidChargeAmount", filterMetric(charge, "paid", "amount"));
-        result.put("refundedChargeAmount", filterMetric(charge, "refunded", "amount"));
-        result.put("settlementRecords", totalHits(settlement));
-        result.put("settlementStatuses", readTerms(settlement, "settlement_statuses"));
-        result.put("settledAmount", filterMetric(settlement, "settled", "amount"));
-        result.put("refundedSettlementAmount", filterMetric(settlement, "refunded", "amount"));
+        OutpatientSummaryDTO result = new OutpatientSummaryDTO();
+        result.setOutpatientVisitRecords(visitRecords);
+        result.setOutpatientMedicalRecords(medicalRecords);
+        result.setOutpatientPrescriptions(prescriptions);
+        result.setOutpatientCheckApplicationReports(
+                outpatientCheckApplications + outpatientCheckReports);
         return result;
     }
 
-    public Map<String, Object> inpatientSummary(ResearchStatisticsRequest request) {
-        SearchResponse admission = search(ZY_ADMISSION, activeQuery("in_hospital_date", request, "delete_flag"),
-                dateHistogram("trend", "in_hospital_date", request.getInterval()));
 
-        SearchResponse discharge = search(ZY_DISCHARGE, activeQuery("out_hospital_date", request, "delete_flag"),
-                dateHistogram("trend", "out_hospital_date", request.getInterval()));
 
-        SearchResponse firstPage = search(ZY_FIRST_PAGE, activeQuery("out_hospital_date", request, "delete_flag"),
-                AggregationBuilders.avg("average_stay_days").field("in_visit_days"),
-                AggregationBuilders.avg("average_total_fee").field("total_fee"),
-                AggregationBuilders.sum("total_fee_sum").field("total_fee"),
-                AggregationBuilders.filter("icu", QueryBuilders.termQuery("is_in_icu", 1)),
-                AggregationBuilders.filter("same_diagnosis_readmission", QueryBuilders.termQuery("same_diag_in", 1)),
-                AggregationBuilders.filter("death", QueryBuilders.existsQuery("death_time")),
-                AggregationBuilders.filter("operation_complication", QueryBuilders.termQuery("is_opcomplicate", 1)));
+    /**
+     * 住院业务增量，仅返回页面展示的八个数量。
+     * 病程、医嘱、手术及麻醉指标按对应业务子表汇总，避免返回趋势桶和额外分布。
+     */
+    public InpatientSummaryDTO inpatientSummary(ResearchStatisticsSummaryRequest request) {
+        long caseFiles = count(ZY_FIRST_PAGE,
+                activeQuery("out_hospital_date", request, "delete_flag"));
+        long admissionRecords = count(INPATIENT_ADMISSION_RECORD,
+                dateQuery("in_hospital_date", request));
+        long dischargeSummaries = count(DISCHARGE_SUMMARY,
+                dateQuery("record_createdate", request));
 
-        SearchResponse diagnosis = search(ZY_DIAGNOSIS, activeQuery("record_time", request, "delete_flag"),
-                cardinality("diagnosis_ids", "diagnosed_id.keyword"));
+        long courseRecords = count(FIRST_COURSE_RECORD, dateQuery("record_createdate", request))
+                + count(DAILY_COURSE_RECORD, dateQuery("record_createdate", request))
+                + count(POST_OPERATION_FIRST_COURSE_RECORD, dateQuery("record_createdate", request));
 
-        SearchResponse charge = search(ZY_CHARGE, activeQuery("charge_happentime", request, "delete_flag"),
-                AggregationBuilders.filter("paid", QueryBuilders.termQuery("charge_status", 2))
-                        .subAggregation(AggregationBuilders.sum("amount").field("detail_item_received")));
+        long medicalOrders = count(DRUG_ORDER,
+                activeQuery("order_issuedate", request, "delete_flag"))
+                + count(OTHER_ORDER,
+                activeQuery("order_creattime", request, "delete_flag"));
 
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("admissionRecords", totalHits(admission));
-        result.put("admissionTrend", readHistogram(admission, "trend", null, null));
-        result.put("dischargeRecords", totalHits(discharge));
-        result.put("dischargeTrend", readHistogram(discharge, "trend", null, null));
-        result.put("medicalRecordCount", totalHits(firstPage));
-        result.put("averageStayDays", metric(firstPage.getAggregations(), "average_stay_days"));
-        result.put("averageTotalFee", metric(firstPage.getAggregations(), "average_total_fee"));
-        result.put("totalMedicalFee", metric(firstPage.getAggregations(), "total_fee_sum"));
-        result.put("icuCases", filterCount(firstPage, "icu"));
-        result.put("sameDiagnosisReadmissions", filterCount(firstPage, "same_diagnosis_readmission"));
-        result.put("deathCases", filterCount(firstPage, "death"));
-        result.put("operationComplicationCases", filterCount(firstPage, "operation_complication"));
-        result.put("diagnosisRecords", totalHits(diagnosis));
-        result.put("uniqueDiagnosisRecords", cardinalityValue(diagnosis, "diagnosis_ids"));
-        result.put("paidChargeAmount", filterMetric(charge, "paid", "amount"));
+        long nursingRecords = count(NURSING_RECORD,
+                dateQuery("record_createdate", request));
+
+        long surgeryRecords = count(GENERAL_SURGERY_RECORD,
+                dateQuery("operation_begindate", request))
+                + count(ANESTHESIA_SURGERY_RECORD,
+                dateQuery("operation_begindate", request));
+
+        long anesthesiaAndPostoperativeFollowUps = count(ANESTHESIA_RECORD,
+                dateQuery("record_createdate", request))
+                + count(ANESTHESIA_POST_RECORD,
+                dateQuery("record_createdate", request));
+
+        InpatientSummaryDTO result = new InpatientSummaryDTO();
+        result.setInpatientCaseFiles(caseFiles);
+        result.setAdmissionRecords(admissionRecords);
+        result.setDischargeSummaries(dischargeSummaries);
+        result.setCourseRecords(courseRecords);
+        result.setMedicalOrders(medicalOrders);
+        result.setNursingRecords(nursingRecords);
+        result.setSurgeryRecords(surgeryRecords);
+        result.setAnesthesiaAndPostoperativeFollowUpRecords(anesthesiaAndPostoperativeFollowUps);
         return result;
     }
+
+
 
     public Map<String, Object> diseaseDistribution(ResearchStatisticsRequest request) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -277,59 +283,28 @@ public class ResearchStatisticsEsComponent {
         return result;
     }
 
-    public Map<String, Object> medicalTechSummary(ResearchStatisticsRequest request) {
-        SearchResponse labReport = search(LAB_REPORT, activeQuery("report_date", request, "delete_flag"),
-                dateHistogram("trend", "report_date", request.getInterval()));
+    /**
+     * 医技业务增量，仅返回检验、检查四项记录数量。
+     */
+    public MedicalTechSummaryDTO medicalTechSummary(ResearchStatisticsSummaryRequest request) {
+        long laboratoryApplications = count(LAB_APPLY,
+                activeQuery("author_time", request, "delete_flag"));
+        long laboratoryResults = count(LAB_REPORT_INFO,
+                activeQuery("report_date", request, "delete_flag"));
+        long examinationApplications = count(CHECK_APPLY,
+                activeQuery("apply_time", request, "delete_flag"));
+        long examinationReports = count(CHECK_REPORT,
+                activeQuery("report_date", request, "delete_flag"));
 
-        SearchResponse labDetail = search(LAB_DETAIL, dateQuery("report_date", request),
-                terms("abnormal_types", "abnormal_tips", 10),
-                cardinality("report_count", "report_no.keyword"));
-
-        SearchResponse checkReport = search(CHECK_REPORT, activeQuery("report_date", request, "delete_flag"),
-                terms("result_types", "item_result_flag", 10));
-
-        SearchResponse surgery = search(SURGERY, activeQuery("operation_date", request, "delete_flag"),
-                terms("operation_levels", "operation_level_code", 10),
-                AggregationBuilders.filter("complications", QueryBuilders.termQuery("is_opcomplicate", 1)));
-
-        SearchResponse transfusion = search(TRANSFUSION, dateQuery("blood_trans_date", request),
-                terms("abo_blood_types", "abo_blood_type.keyword", 10),
-                terms("rh_blood_types", "rh_blood_type.keyword", 10));
-
-        SearchResponse critical = search(CRITICAL_VALUE, activeQuery("send_time", request, "delete_flag"),
-                terms("process_steps", "process_step", 10));
-
-        SearchResponse adverse = search(ADVERSE_EVENT, activeQuery("happen_time", request, "delete_flag"),
-                terms("event_classes", "class_code", request.getTopSize()));
-
-        SearchResponse vital = search(VITAL_SIGNS, dateQuery("record_createdate", request),
-                AggregationBuilders.avg("average_temperature").field("temperature"),
-                AggregationBuilders.avg("average_pulse").field("pulse"),
-                AggregationBuilders.avg("average_systolic_pressure").field("pressure_systolic"));
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("laboratoryReports", totalHits(labReport));
-        result.put("laboratoryReportTrend", readHistogram(labReport, "trend", null, null));
-        result.put("laboratoryReportDetails", totalHits(labDetail));
-        result.put("laboratoryUniqueReports", cardinalityValue(labDetail, "report_count"));
-        result.put("laboratoryAbnormalTypes", readTerms(labDetail, "abnormal_types"));
-        result.put("checkReports", totalHits(checkReport));
-        result.put("checkResultTypes", readTerms(checkReport, "result_types"));
-        result.put("surgeries", totalHits(surgery));
-        result.put("surgeryOperationLevels", readTerms(surgery, "operation_levels"));
-        result.put("surgeryComplications", filterCount(surgery, "complications"));
-        result.put("transfusionRecords", totalHits(transfusion));
-        result.put("aboBloodTypes", readTerms(transfusion, "abo_blood_types"));
-        result.put("rhBloodTypes", readTerms(transfusion, "rh_blood_types"));
-        result.put("criticalValueRecords", totalHits(critical));
-        result.put("criticalValueProcessSteps", readTerms(critical, "process_steps"));
-        result.put("adverseEventRecords", totalHits(adverse));
-        result.put("adverseEventClasses", readTerms(adverse, "event_classes"));
-        result.put("averageTemperature", metric(vital.getAggregations(), "average_temperature"));
-        result.put("averagePulse", metric(vital.getAggregations(), "average_pulse"));
-        result.put("averageSystolicPressure", metric(vital.getAggregations(), "average_systolic_pressure"));
+        MedicalTechSummaryDTO result = new MedicalTechSummaryDTO();
+        result.setLaboratoryApplications(laboratoryApplications);
+        result.setLaboratoryResults(laboratoryResults);
+        result.setExaminationApplications(examinationApplications);
+        result.setExaminationReports(examinationReports);
         return result;
     }
+
+
 
     private List<Map<String, Object>> diseaseBuckets(String index, ResearchStatisticsRequest request) {
         SearchResponse response = search(index, activeQuery("record_time", request, "delete_flag"),
@@ -353,6 +328,13 @@ public class ResearchStatisticsEsComponent {
             result.add(row);
         }
         return result;
+    }
+
+    /**
+     * 执行仅返回命中总数的查询。search() 已设置 size=0 和 trackTotalHits=true。
+     */
+    private long count(String index, QueryBuilder query) {
+        return totalHits(search(index, query));
     }
 
     private SearchResponse search(String index, QueryBuilder query, AggregationBuilder... aggregations) {
@@ -380,6 +362,12 @@ public class ResearchStatisticsEsComponent {
         return query;
     }
 
+    private QueryBuilder dateQuery(String dateField, ResearchStatisticsSummaryRequest request) {
+        BoolQueryBuilder query = QueryBuilders.boolQuery();
+        addDateRange(query, dateField, request);
+        return query;
+    }
+
     private QueryBuilder activeQuery(String dateField,
                                      ResearchStatisticsRequest request,
                                      String deleteField) {
@@ -389,21 +377,55 @@ public class ResearchStatisticsEsComponent {
         return query;
     }
 
+    private QueryBuilder activeQuery(String dateField,
+                                     ResearchStatisticsSummaryRequest request,
+                                     String deleteField) {
+        BoolQueryBuilder query = QueryBuilders.boolQuery()
+                .mustNot(QueryBuilders.termQuery(deleteField, 1));
+        addDateRange(query, dateField, request);
+        return query;
+    }
+
+    /**
+     * 仅统计门诊域的检查申请或检查报告，避免将住院检查重复计入门诊业务。
+     */
+    private QueryBuilder outpatientQuery(String dateField,
+                                         ResearchStatisticsSummaryRequest request,
+                                         String deleteField) {
+        BoolQueryBuilder query = QueryBuilders.boolQuery()
+                .filter(QueryBuilders.termQuery("domain_id", "01"))
+                .filter(QueryBuilders.existsQuery("outpatient_no"))
+                .mustNot(QueryBuilders.termQuery(deleteField, 1));
+        addDateRange(query, dateField, request);
+        return query;
+    }
+
     private void addDateRange(BoolQueryBuilder query, String dateField, ResearchStatisticsRequest request) {
-        if (dateField == null || request == null) {
+        if (request == null) {
             return;
         }
-        if (request.getStartDate() == null && request.getEndDate() == null) {
+        addDateRange(query, dateField, request.getStartDate(), request.getEndDate());
+    }
+
+    private void addDateRange(BoolQueryBuilder query, String dateField, ResearchStatisticsSummaryRequest request) {
+        if (request == null) {
+            return;
+        }
+        addDateRange(query, dateField, request.getStartDate(), request.getEndDate());
+    }
+
+    private void addDateRange(BoolQueryBuilder query, String dateField, String startDate, String endDate) {
+        if (dateField == null || (startDate == null && endDate == null)) {
             return;
         }
         org.elasticsearch.index.query.RangeQueryBuilder range = QueryBuilders.rangeQuery(dateField);
-        if (request.getStartDate() != null) {
-            long startMillis = LocalDate.parse(request.getStartDate())
+        if (startDate != null) {
+            long startMillis = LocalDate.parse(startDate)
                     .atStartOfDay(BUSINESS_ZONE).toInstant().toEpochMilli();
             range.gte(startMillis);
         }
-        if (request.getEndDate() != null) {
-            long endExclusiveMillis = LocalDate.parse(request.getEndDate()).plusDays(1)
+        if (endDate != null) {
+            long endExclusiveMillis = LocalDate.parse(endDate).plusDays(1)
                     .atStartOfDay(BUSINESS_ZONE).toInstant().toEpochMilli();
             range.lt(endExclusiveMillis);
         }

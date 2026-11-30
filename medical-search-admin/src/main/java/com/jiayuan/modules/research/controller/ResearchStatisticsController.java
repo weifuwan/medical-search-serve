@@ -2,6 +2,11 @@ package com.jiayuan.modules.research.controller;
 
 import com.jiayuan.common.utils.Result;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
+import com.jiayuan.modules.research.dto.ResearchStatisticsSummaryRequest;
+import com.jiayuan.modules.research.dto.EmpiOperationsSummaryDTO;
+import com.jiayuan.modules.research.dto.OutpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.InpatientSummaryDTO;
+import com.jiayuan.modules.research.dto.MedicalTechSummaryDTO;
 import com.jiayuan.modules.research.service.ResearchStatisticsService;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -46,20 +51,23 @@ public class ResearchStatisticsController {
     }
 
     @GetMapping("empi-operations")
-    @ApiOperation("EMPI 患者操作统计及趋势")
-    public Result<Map<String, Object>> empiOperations(@ModelAttribute ResearchStatisticsRequest request) {
+    @ApiOperation("EMPI 业务增量汇总：新增主索引患者、合并、拆分及去重记录")
+    public Result<EmpiOperationsSummaryDTO> empiOperations(
+            @ModelAttribute ResearchStatisticsSummaryRequest request) {
         return Result.ok(researchStatisticsService.empiOperations(request));
     }
 
     @GetMapping("outpatient-summary")
-    @ApiOperation("门诊业务统计：挂号、接诊、诊断、处方、收费及结算")
-    public Result<Map<String, Object>> outpatientSummary(@ModelAttribute ResearchStatisticsRequest request) {
+    @ApiOperation("门诊业务增量汇总：就诊、病历、处方及检查申请/报告")
+    public Result<OutpatientSummaryDTO> outpatientSummary(
+            @ModelAttribute ResearchStatisticsSummaryRequest request) {
         return Result.ok(researchStatisticsService.outpatientSummary(request));
     }
 
     @GetMapping("inpatient-summary")
-    @ApiOperation("住院业务统计：入院、出院、病案、诊断及费用")
-    public Result<Map<String, Object>> inpatientSummary(@ModelAttribute ResearchStatisticsRequest request) {
+    @ApiOperation("住院业务增量汇总：病案、入院、出院、病程、医嘱、护理、手术及麻醉记录")
+    public Result<InpatientSummaryDTO> inpatientSummary(
+            @ModelAttribute ResearchStatisticsSummaryRequest request) {
         return Result.ok(researchStatisticsService.inpatientSummary(request));
     }
 
@@ -70,8 +78,9 @@ public class ResearchStatisticsController {
     }
 
     @GetMapping("medical-tech-summary")
-    @ApiOperation("医技统计：检验、检查、手术、输血、危急值、不良事件及生命体征")
-    public Result<Map<String, Object>> medicalTechSummary(@ModelAttribute ResearchStatisticsRequest request) {
+    @ApiOperation("医技业务增量汇总：检验申请、检验结果、检查申请及检查报告")
+    public Result<MedicalTechSummaryDTO> medicalTechSummary(
+            @ModelAttribute ResearchStatisticsSummaryRequest request) {
         return Result.ok(researchStatisticsService.medicalTechSummary(request));
     }
 }

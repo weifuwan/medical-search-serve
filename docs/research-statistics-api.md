@@ -6,31 +6,40 @@
 - Base path：`/medical-search-admin/research/statistics`
 - Elasticsearch：兼容项目当前 ES 7.x RestHighLevelClient（目标集群为 ES 7.6.2）
 - 认证：沿用 Shiro 当前 OAuth2 用户认证；不复用患者检索接口的共享 `X-API-Token`
-- 所有接口只返回聚合结果，不返回患者明细或个人标识。
+- 所有接口只返回聚合结果或统计 DTO，不返回患者明细或个人标识。
 
-## 2. 通用查询参数
+## 2. 查询参数
+
+### 日期范围
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | startDate | yyyy-MM-dd | 不限 | 开始日期，包含当天 |
 | endDate | yyyy-MM-dd | 不限 | 结束日期，包含当天 |
-| interval | day/week/month | month | 趋势聚合粒度 |
-| topSize | 1-50 | 10 | Top N 聚合数量 |
+
+四个业务增量汇总接口只接收 `startDate`、`endDate`，不再接收趋势粒度或 Top N 参数。
+
+### 其他统计接口参数
+
+| 参数 | 类型 | 默认值 | 适用接口 | 说明 |
+|---|---|---|---|---|
+| interval | day/week/month | month | `visit-trend` | 趋势聚合粒度 |
+| topSize | 1-50 | 10 | `patient-profile`、`disease-distribution` | Top N 聚合数量 |
 
 开始日期不能晚于结束日期。日期区间统一按业务时区 Asia/Shanghai 解释，结束日期通过次日零点作为排他上界。
 
 ## 3. 接口清单
 
-| 方法 | 路径 | 主要数据源 |
-|---|---|---|
-| GET | `/overview` | patient、ms_visit_record、各业务索引更新时间 |
-| GET | `/visit-trend` | ms_visit_record |
-| GET | `/patient-profile` | patient |
-| GET | `/empi-operations` | patient |
-| GET | `/outpatient-summary` | 门诊挂号、就诊、诊断、处方、收费、结算索引 |
-| GET | `/inpatient-summary` | 住院入院、出院、病案首页、诊断、费用索引 |
-| GET | `/disease-distribution` | cdr_mz_diagnose_detail、cdr_zy_diagnose_detail |
-| GET | `/medical-tech-summary` | 检验、检查、手术、输血、危急值、不良事件、生命体征索引 |
+| 方法 | 路径 | 返回对象 | 主要数据源 |
+|---|---|---|---|
+| GET | `/overview` | Map | patient、ms_visit_record、各业务索引更新时间 |
+| GET | `/visit-trend` | Map | ms_visit_record |
+| GET | `/patient-profile` | Map | patient |
+| GET | `/empi-operations` | `EmpiOperationsSummaryDTO` | patient |
+| GET | `/outpatient-summary` | `OutpatientSummaryDTO` | 门诊就诊、门诊病历、处方、检查申请及报告 |
+| GET | `/inpatient-summary` | `InpatientSummaryDTO` | 住院病案、入院、出院、病程、医嘱、护理、手术及麻醉记录 |
+| GET | `/disease-distribution` | Map | cdr_mz_diagnose_detail、cdr_zy_diagnose_detail |
+| GET | `/medical-tech-summary` | `MedicalTechSummaryDTO` | 检验申请、检验报告、检查申请、检查报告 |
 
 ## 4. 统计口径
 
@@ -53,64 +62,70 @@
 
 以 `patient` 为数据源，过滤 `delete_flag != 1` 且存在 `empi_id`。按性别、所在省市、民族、婚姻状况、职业、医保类型分组，并在每个分组内按 `empi_id` 去重。
 
-当前 `ms_visit_record.age` 是 text，患者索引主要提供 `birth_time` 日期字段，因此本版本不对年龄文本做数值区间聚合；返回 `ageDistributionNote` 说明限制。
+当前 `ms_visit_record.age` 是 text，患者索引主要提供 `birth_time` 日期字段，因此本版本不对年龄文本做数值区间聚合。
 
 ### empi-operations
 
-使用 `patient.operate_type` 和 `operate_time`，类型编码为：1 初次导入、2 增量导入、3 创建患者、4 更新患者、5 合并患者、6 拆分患者、7 疑似确认、8 疑似解除。
+返回 `EmpiOperationsSummaryDTO`，仅包含四个数量：
 
-是否代表历史操作次数取决于 patient 索引是否保留每次操作的历史事件文档；若仅保留患者当前文档，该接口只能反映当前文档中的操作类型分布。
+| 返回字段 | ES 数据源 | 统计口径 |
+|---|---|---|
+| `newMasterPatients` | `patient` | `operate_type` 为 1 初次导入、2 增量导入、3 创建患者的记录数之和 |
+| `mergedPatients` | `patient` | `operate_type=5` |
+| `splitPatients` | `patient` | `operate_type=6` |
+| `deduplicatedRecords` | `patient` | `operate_type=7`，即疑似确认记录 |
+
+按 `operate_time` 过滤日期范围，并排除 `delete_flag=1`。当前统计基于 patient 索引中保留的文档；如果索引仅保留患者当前文档，统计反映的是当前文档中的操作类型，不等同于完整历史操作流水。
 
 ### outpatient-summary
 
-- 挂号：`cdr_mz_register_detail`，按 `register_refund_time` 过滤，展示 `refund_flag` 类型分布。
-- 接诊：`cdr_mz_visit_detail`，按 `visit_time` 过滤并排除 `delete_flag=1`；统计 `return_visit`、`visit_status_code`。
-- 诊断：`cdr_mz_diagnose_detail`，按 `record_time` 过滤并排除撤销记录。
-- 处方：`cdr_mz_recipel_info`，按 `record_time` 过滤，排除 `detail_delete_flag=1`；分别对 `recipel_id` 和 `detail_recipel_detailid` 去重。
-- 收费：`cdr_mz_charge_detail`，按 `charge_happentime` 过滤并排除撤销记录；`charge_status=2` 汇总已缴金额，`charge_status=3` 单独展示退费金额。
-- 结算：`cdr_mz_settle_detail`，按 `settle_time` 过滤；`settle_status=1` 和 `2` 分别统计收费和退费金额。
+返回 `OutpatientSummaryDTO`，仅包含四个数量：
+
+| 返回字段 | ES 数据源 | 日期字段 | 统计口径 |
+|---|---|---|---|
+| `outpatientVisitRecords` | `cdr_mz_visit_detail` | `visit_time` | 门诊就诊明细数，排除 `delete_flag=1` |
+| `outpatientMedicalRecords` | `cdr_outpatientmedicalrecord` | `creattime` | 门诊病历数，排除 `delete_flag=1` |
+| `outpatientPrescriptions` | `cdr_mz_recipel_info` | `record_time` | 处方记录数，排除 `detail_delete_flag=1` |
+| `outpatientCheckApplicationReports` | `cdr_check_applyinfo` + `cdr_check_report` | 分别使用 `apply_time`、`report_date` | 门诊域检查申请数与检查报告数之和；仅统计 `domain_id=01` 且存在 `outpatient_no` 的记录 |
 
 ### inpatient-summary
 
-- 入院：`cdr_zy_admission_detail.in_hospital_date`。
-- 出院：`cdr_zy_dischargereg.out_hospital_date`。
-- 病案首页：`cdr_emr_firstpage_medicalrecord` 按出院日期过滤，统计平均住院天数、平均费用、费用总额、ICU、同病种再入院标志、死亡及手术并发症。
-- 诊断：`cdr_zy_diagnose_detail.record_time`。
-- 住院费用：`cdr_zy_charge_detail.charge_happentime`，已缴金额按 `charge_status=2` 汇总。
+返回 `InpatientSummaryDTO`，仅包含八个数量：
 
-平均住院天数和费用以病案首页记录为统计粒度；`same_diag_in=1` 是数据源标记，不等同于基于患者完整就诊轨迹重新计算的再入院率。
-
-### disease-distribution
-
-门诊和住院诊断分开查询，按 `diagnosis_code.keyword` 分组；分别统计诊断名称、`patient_id` 去重患者数、`visit_no` 去重病例数及诊断记录数。两类索引结果不直接相加，避免跨索引患者重复。
+| 返回字段 | ES 数据源 | 日期字段 | 统计口径 |
+|---|---|---|---|
+| `inpatientCaseFiles` | `cdr_emr_firstpage_medicalrecord` | `out_hospital_date` | 住院病案首页数，排除 `delete_flag=1` |
+| `admissionRecords` | `cdr_emr_admissionrecord` | `in_hospital_date` | 入院记录数 |
+| `dischargeSummaries` | `cdr_emr_discharged_briefrecord` | `record_createdate` | 出院小结数 |
+| `courseRecords` | `cdr_emr_firstrecord`、`cdr_emr_dailyrecord`、`cdr_emr_firstrecord_afteropreation` | `record_createdate` | 首次病程、日常病程、术后首次病程记录数之和 |
+| `medicalOrders` | `cdr_zy_drugorder`、`cdr_zy_otherorder` | 分别使用 `order_issuedate`、`order_creattime` | 药品医嘱与其他医嘱记录数之和，均排除 `delete_flag=1` |
+| `nursingRecords` | `cdr_emr_general_nurserecord` | `record_createdate` | 一般护理记录数 |
+| `surgeryRecords` | `cdr_emr_general_surgeryrecord`、`cdr_emr_sm_surgeryrecord` | `operation_begindate` | 一般手术记录与手麻手术记录数之和 |
+| `anesthesiaAndPostoperativeFollowUpRecords` | `cdr_emr_anesthesiarecord`、`cdr_emr_anesthesia_postrecord` | `record_createdate` | 麻醉记录与麻醉术后访视记录数之和 |
 
 ### medical-tech-summary
 
-- 检验报告：`cdr_laboratory_report`，按 `report_date` 统计。
-- 检验项目异常：`cdr_laboratory_report_detail.abnormal_tips`。
-- 检查报告：`cdr_check_report.item_result_flag`。
-- 手术：`cdr_surgery_his`，按 `operation_date` 统计，并统计手术级别和并发症。
-- 输血：`cdr_emr_blood_transrecord.blood_trans_date`，统计 ABO/Rh 血型分布。
-- 危急值：`cdr_criticalvalue_report`，按 `send_time` 统计并分组 `process_step`。
-- 不良事件：`cdr_aers_reportcard`，按 `happen_time` 统计并分组 `class_code`。
-- 生命体征：`cdr_emr_vitalsigns_measurerecord.record_createdate`，统计体温、脉率、收缩压的测量记录均值。
+返回 `MedicalTechSummaryDTO`，仅包含四个数量：
 
-当前 `transfusion_volume` 是 text，不做输血总量数值汇总。生命体征均值是测量记录均值，不是患者级均值。
+| 返回字段 | ES 数据源 | 日期字段 | 统计口径 |
+|---|---|---|---|
+| `laboratoryApplications` | `cdr_laboratory_applyinfo` | `author_time` | 检验申请数，排除 `delete_flag=1` |
+| `laboratoryResults` | `cdr_laboratory_report_info` | `report_date` | 检验报告数，排除 `delete_flag=1` |
+| `examinationApplications` | `cdr_check_applyinfo` | `apply_time` | 检查申请数，排除 `delete_flag=1` |
+| `examinationReports` | `cdr_check_report` | `report_date` | 检查报告数，排除 `delete_flag=1` |
 
 ## 5. 精度和性能说明
 
-- 首页及分组展示使用 ES Cardinality 聚合，`precision_threshold=40000`，属于近似去重，不能作为要求绝对精确的科研队列最终人数。
-- 本版本不把患者 ID 拉回 Java 内存做跨索引关联；门诊、住院分别聚合。
-- 所有请求使用 `size=0`，只返回聚合数据。
+- 四个业务增量汇总接口只读取命中总数或少量 Filter 聚合，不再执行 Date Histogram，不返回趋势数组。
+- 数量使用 ES 命中总数，查询开启 `trackTotalHits=true`，不使用 Cardinality 近似去重。
+- 所有请求使用 `size=0`，只返回统计结果。
+- 日期范围按各业务索引实际存在的业务时间字段过滤，不统一使用 `last_update_time`。
 - 统计使用原始业务索引；不使用 `cdr_medical_search_all*` 综合检索索引，避免 nested 结构及日期字段类型不一致带来的统计偏差。
-- 删除标志统一按当前字段定义排除 `delete_flag=1`；各业务状态按对应索引的业务编码分别统计。
-- 若需要精确去重，应增加 Composite Aggregation 分页统计接口，或建设科研统计预聚合数据集。
+- 对存在删除标志的索引排除 `delete_flag=1`；无该字段的索引不附加删除条件。
 
-## 6. 后续需要数据侧确认的事项
+## 6. 数据侧口径说明
 
-1. patient 索引是否保存每次 EMPI 操作的历史事件文档。
-2. `patient.empi_id` 是否已完成历史合并后的归一化，及空值比例。
-3. 业务索引的 `patient_id` 到 `empi_id` 映射如何维护。
-4. 如需年龄分布、输血总量、检验结果均值，需要补充数值化字段或标准化数据层。
-5. 如需统计 ES 实际入库增量，建议在入库链路统一写入 `_ingested_at`；`last_update_time` 不能替代 ES 入库时间。
-
+1. EMPI 统计依赖 patient 文档中的 `operate_type` 和 `operate_time`。若要统计完整历史操作次数，需要确保索引保留操作事件历史，而不是只保留患者最新状态。
+2. 门诊检查申请/报告是门诊域申请与报告记录数之和；医技统计中的检查申请、检查报告则统计全量业务域。
+3. 住院病程、医嘱、手术、麻醉指标由表中列出的子索引汇总；后续调整统计范围时，应同步更新 DTO 字段注释和本说明。
+4. 本接口的“增量”按各业务记录的对应业务时间字段筛选，不代表 Elasticsearch 实际写入时间。如需统计实际入库增量，应在入库链路统一写入 `_ingested_at`。
