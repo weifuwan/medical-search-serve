@@ -11,19 +11,19 @@ import lombok.Data;
 @ApiModel("EMPI 患者业务增量统计")
 public class EmpiOperationsSummaryDTO {
 
-    /** 新增主索引患者数，包含初次导入、增量导入和创建患者三类操作。 */
-    @ApiModelProperty("新增主索引患者数（operate_type：1 初次导入、2 增量导入、3 创建患者）")
+    /** 新增主索引患者数量。 */
+    @ApiModelProperty("新增主索引患者数")
     private long newMasterPatients;
 
-    /** 合并患者操作数，对应 EMPI 操作类型 5。 */
-    @ApiModelProperty("新增合并患者数（operate_type：5）")
+    /** 患者合并数量。 */
+    @ApiModelProperty("新增合并患者数")
     private long mergedPatients;
 
-    /** 拆分患者操作数，对应 EMPI 操作类型 6。 */
-    @ApiModelProperty("新增拆分患者数（operate_type：6）")
+    /** 患者拆分数量。 */
+    @ApiModelProperty("新增拆分患者数")
     private long splitPatients;
 
-    /** 疑似重复确认数，对应 EMPI 操作类型 7。 */
-    @ApiModelProperty("新增去重记录数（operate_type：7，疑似确认）")
+    /** 患者去重记录数量。 */
+    @ApiModelProperty("新增去重记录数")
     private long deduplicatedRecords;
 }

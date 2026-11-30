@@ -2,6 +2,7 @@ package com.jiayuan.modules.research.service.impl;
 
 import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.research.component.ResearchStatisticsEsComponent;
+import com.jiayuan.modules.research.provider.EmpiOperationsSummaryProvider;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
 import com.jiayuan.modules.research.dto.ResearchStatisticsSummaryRequest;
 import com.jiayuan.modules.research.dto.EmpiOperationsSummaryDTO;
@@ -27,6 +28,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
 
     private final ResearchStatisticsEsComponent esComponent;
     private final TableFieldService tableFieldService;
+    private final EmpiOperationsSummaryProvider empiOperationsSummaryProvider;
 
     @Override
     public Map<String, Object> overview(ResearchStatisticsRequest request) {
@@ -46,7 +48,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
 
     @Override
     public EmpiOperationsSummaryDTO empiOperations(ResearchStatisticsSummaryRequest request) {
-        return esComponent.empiOperations(normalizeSummary(request));
+        return empiOperationsSummaryProvider.getSummary(normalizeSummary(request));
     }
 
     @Override

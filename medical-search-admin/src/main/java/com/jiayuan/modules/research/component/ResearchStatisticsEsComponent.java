@@ -19,7 +19,6 @@ import org.elasticsearch.search.aggregations.Aggregation;
 import org.elasticsearch.search.aggregations.AggregationBuilder;
 import org.elasticsearch.search.aggregations.AggregationBuilders;
 import org.elasticsearch.search.aggregations.Aggregations;
-import org.elasticsearch.search.aggregations.bucket.filter.Filter;
 import org.elasticsearch.search.aggregations.bucket.histogram.DateHistogramInterval;
 import org.elasticsearch.search.aggregations.bucket.histogram.Histogram;
 import org.elasticsearch.search.aggregations.bucket.terms.Terms;
@@ -34,7 +33,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -172,30 +170,6 @@ public class ResearchStatisticsEsComponent {
         result.put("ageDistribution", Collections.emptyList());
         return result;
     }
-
-    /**
-     * EMPI 四项业务增量。operate_type：1/2/3 为新增主索引患者，5 合并，6 拆分，7 疑似确认（去重）。
-     */
-    public EmpiOperationsSummaryDTO empiOperations(ResearchStatisticsSummaryRequest request) {
-        SearchResponse response = search(PATIENT, activeQuery("operate_time", request, "delete_flag"),
-                AggregationBuilders.filter("new_master_patients",
-                        QueryBuilders.termsQuery("operate_type", Arrays.asList(1, 2, 3))),
-                AggregationBuilders.filter("merged_patients",
-                        QueryBuilders.termQuery("operate_type", 5)),
-                AggregationBuilders.filter("split_patients",
-                        QueryBuilders.termQuery("operate_type", 6)),
-                AggregationBuilders.filter("deduplicated_records",
-                        QueryBuilders.termQuery("operate_type", 7)));
-
-        EmpiOperationsSummaryDTO result = new EmpiOperationsSummaryDTO();
-        result.setNewMasterPatients(filterCount(response, "new_master_patients"));
-        result.setMergedPatients(filterCount(response, "merged_patients"));
-        result.setSplitPatients(filterCount(response, "split_patients"));
-        result.setDeduplicatedRecords(filterCount(response, "deduplicated_records"));
-        return result;
-    }
-
-
 
     /**
      * 门诊业务增量，仅返回页面展示的四个数量。
@@ -483,11 +457,6 @@ public class ResearchStatisticsEsComponent {
         }
         double value = ((NumericMetricsAggregation.SingleValue) aggregation).value();
         return Double.isFinite(value) ? value : null;
-    }
-
-    private long filterCount(SearchResponse response, String filterName) {
-        Filter filter = response.getAggregations().get(filterName);
-        return filter == null ? 0L : filter.getDocCount();
     }
 
     private String formatDate(Double epochMillis) {

@@ -35,7 +35,7 @@
 | GET | `/overview` | Map | patient、ms_visit_record、各业务索引更新时间 |
 | GET | `/visit-trend` | Map | ms_visit_record |
 | GET | `/patient-profile` | Map | patient |
-| GET | `/empi-operations` | `EmpiOperationsSummaryDTO` | patient |
+| GET | `/empi-operations` | `EmpiOperationsSummaryDTO` | `EmpiOperationsSummaryProvider`（当前为模拟数据） |
 | GET | `/outpatient-summary` | `OutpatientSummaryDTO` | 门诊就诊、门诊病历、处方、检查申请及报告 |
 | GET | `/inpatient-summary` | `InpatientSummaryDTO` | 住院病案、入院、出院、病程、医嘱、护理、手术及麻醉记录 |
 | GET | `/disease-distribution` | Map | cdr_mz_diagnose_detail、cdr_zy_diagnose_detail |
@@ -66,16 +66,16 @@
 
 ### empi-operations
 
-返回 `EmpiOperationsSummaryDTO`，仅包含四个数量：
+返回 `EmpiOperationsSummaryDTO`，当前由 `MockEmpiOperationsSummaryProvider` 提供固定模拟数据，不访问 Elasticsearch：
 
-| 返回字段 | ES 数据源 | 统计口径 |
-|---|---|---|
-| `newMasterPatients` | `patient` | `operate_type` 为 1 初次导入、2 增量导入、3 创建患者的记录数之和 |
-| `mergedPatients` | `patient` | `operate_type=5` |
-| `splitPatients` | `patient` | `operate_type=6` |
-| `deduplicatedRecords` | `patient` | `operate_type=7`，即疑似确认记录 |
+| 返回字段 | 模拟值 | 说明 |
+|---|---:|---|
+| `newMasterPatients` | 1268 | 新增主索引患者数 |
+| `mergedPatients` | 92 | 合并患者数 |
+| `splitPatients` | 14 | 拆分患者数 |
+| `deduplicatedRecords` | 157 | 去重记录数 |
 
-按 `operate_time` 过滤日期范围，并排除 `delete_flag=1`。当前统计基于 patient 索引中保留的文档；如果索引仅保留患者当前文档，统计反映的是当前文档中的操作类型，不等同于完整历史操作流水。
+模拟数据不受 `startDate`、`endDate` 影响。后续接入第三方 EMPI 系统时，实现 `EmpiOperationsSummaryProvider` 并通过配置 `research.empi.provider=third-party` 切换数据提供器；接口路径和 `EmpiOperationsSummaryDTO` 保持不变。当前默认提供器配置为 `mock`（未配置时也默认使用 mock）。
 
 ### outpatient-summary
 
@@ -125,7 +125,7 @@
 
 ## 6. 数据侧口径说明
 
-1. EMPI 统计依赖 patient 文档中的 `operate_type` 和 `operate_time`。若要统计完整历史操作次数，需要确保索引保留操作事件历史，而不是只保留患者最新状态。
+1. EMPI 当前使用固定模拟数据，不依赖 patient 索引；后续接入第三方 EMPI 系统时，通过 `EmpiOperationsSummaryProvider` 扩展数据来源。
 2. 门诊检查申请/报告是门诊域申请与报告记录数之和；医技统计中的检查申请、检查报告则统计全量业务域。
 3. 住院病程、医嘱、手术、麻醉指标由表中列出的子索引汇总；后续调整统计范围时，应同步更新 DTO 字段注释和本说明。
 4. 本接口的“增量”按各业务记录的对应业务时间字段筛选，不代表 Elasticsearch 实际写入时间。如需统计实际入库增量，应在入库链路统一写入 `_ingested_at`。
