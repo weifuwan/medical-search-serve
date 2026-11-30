@@ -52,7 +52,7 @@ public class ResearchStatisticsEsComponent {
     private static final String MZ_REGISTER = "cdr_mz_register_detail";
     private static final String MZ_VISIT = "cdr_mz_visit_detail";
     private static final String MZ_DIAGNOSIS = "cdr_mz_diagnose_detail";
-    private static final String MZ_PRESCRIPTION = "cdr_mz_recipel_info";
+    private static final String MZ_PRESCRIPTION = "cdr_mz_recipel";
     private static final String MZ_CHARGE = "cdr_mz_charge_detail";
     private static final String MZ_SETTLEMENT = "cdr_mz_settle_detail";
     private static final String ZY_ADMISSION = "cdr_zy_admission_detail";
