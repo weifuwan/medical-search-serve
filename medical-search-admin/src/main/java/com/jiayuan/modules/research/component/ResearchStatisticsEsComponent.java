@@ -254,11 +254,14 @@ public class ResearchStatisticsEsComponent {
     }
 
     /**
-     * 医技业务增量，仅返回检验申请、检查申请及检查报告三项记录数量。
+     * 医技业务增量，仅返回检验申请、检验结果明细、检查申请及检查报告四项记录数量。
      */
     public MedicalTechSummaryDTO medicalTechSummary(ResearchStatisticsSummaryRequest request) {
         long laboratoryApplications = count(LAB_APPLY,
                 activeQuery("author_time", request, "delete_flag"));
+        // 明细索引无 delete_flag，按 report_date 统计检验结果明细记录数。
+        long laboratoryResults = count(LAB_DETAIL,
+                dateQuery("report_date", request));
         long examinationApplications = count(CHECK_APPLY,
                 activeQuery("apply_time", request, "delete_flag"));
         long examinationReports = count(CHECK_REPORT,
@@ -266,6 +269,7 @@ public class ResearchStatisticsEsComponent {
 
         MedicalTechSummaryDTO result = new MedicalTechSummaryDTO();
         result.setLaboratoryApplications(laboratoryApplications);
+        result.setLaboratoryResults(laboratoryResults);
         result.setExaminationApplications(examinationApplications);
         result.setExaminationReports(examinationReports);
         return result;

@@ -39,7 +39,7 @@
 | GET | `/outpatient-summary` | `OutpatientSummaryDTO` | 门诊就诊、门诊病历、处方、检查申请及报告 |
 | GET | `/inpatient-summary` | `InpatientSummaryDTO` | 住院病案、入院、出院、病程、医嘱、护理、手术及麻醉记录 |
 | GET | `/disease-distribution` | Map | cdr_mz_diagnose_detail、cdr_zy_diagnose_detail |
-| GET | `/medical-tech-summary` | `MedicalTechSummaryDTO` | 检验申请、检查申请、检查报告 |
+| GET | `/medical-tech-summary` | `MedicalTechSummaryDTO` | 检验申请、检验结果明细、检查申请及检查报告 |
 
 ## 4. 统计口径
 
@@ -105,11 +105,12 @@
 
 ### medical-tech-summary
 
-返回 `MedicalTechSummaryDTO`，仅包含三个数量：
+返回 `MedicalTechSummaryDTO`，仅包含四个数量。`laboratoryResults` 统计检验报告明细文档数；同一份报告包含多个检验项目时，会对应多条结果明细，不按报告号或申请单号去重：
 
 | 返回字段 | ES 数据源 | 日期字段 | 统计口径 |
 |---|---|---|---|
 | `laboratoryApplications` | `cdr_laboratory_applyinfo` | `author_time` | 检验申请数，排除 `delete_flag=1` |
+| `laboratoryResults` | `cdr_laboratory_report_detail` | `report_date` | 检验结果明细数，按明细文档数统计；该索引无 `delete_flag`，不附加删除过滤 |
 | `examinationApplications` | `cdr_check_applyinfo` | `apply_time` | 检查申请数，排除 `delete_flag=1` |
 | `examinationReports` | `cdr_check_report` | `report_date` | 检查报告数，排除 `delete_flag=1` |
 
