@@ -2,6 +2,7 @@ package com.jiayuan.modules.security.config;
 
 import com.jiayuan.common.constant.BizConstant;
 import com.jiayuan.modules.security.filter.PatientApiTokenFilter;
+import com.jiayuan.modules.security.filter.OAuth2OrPatientApiTokenFilter;
 import com.jiayuan.modules.security.oauth2.Oauth2Filter;
 import com.jiayuan.modules.security.oauth2.Oauth2Realm;
 import org.apache.shiro.mgt.SecurityManager;
@@ -63,6 +64,7 @@ public class ShiroConfig {
         Map<String, Filter> filters = new HashMap<>(16);
         filters.put("oauth2", new Oauth2Filter());
         filters.put("patientApiToken", patientApiTokenFilter);
+        filters.put("oauth2OrPatientApiToken", new OAuth2OrPatientApiTokenFilter(patientApiTokenFilter));
         shiroFilter.setFilters(filters);
 
         Map<String, String> filterMap = new LinkedHashMap<>();
@@ -84,6 +86,9 @@ public class ShiroConfig {
         // Shiro sees paths without the servlet context path (/medical-search-admin).
         filterMap.put("/patient/count", "patientApiToken");
         filterMap.put("/patient/list", "patientApiToken");
+
+        // Table metadata supports both the logged-in UI and external API-token clients.
+        filterMap.put("/table/getTableInfo", "oauth2OrPatientApiToken");
 
         // All other protected APIs keep the existing user-token authentication.
         filterMap.put("/**", "oauth2");
