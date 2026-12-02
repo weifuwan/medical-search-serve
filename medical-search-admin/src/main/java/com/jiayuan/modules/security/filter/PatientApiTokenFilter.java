@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Authenticates the patient count/list APIs with a dedicated shared API token.
+ * Validates the dedicated shared API token for selected external API endpoints.
  *
  * <p>This filter deliberately does not create a Shiro subject or user identity.
  * The token must be supplied in the X-API-Token header and is configured outside
