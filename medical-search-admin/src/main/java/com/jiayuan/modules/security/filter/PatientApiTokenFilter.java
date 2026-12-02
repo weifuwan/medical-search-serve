@@ -42,6 +42,15 @@ public class PatientApiTokenFilter extends AccessControlFilter {
             return true;
         }
 
+        return tryAuthenticate(request);
+    }
+
+    /**
+     * Attempts shared API-token authentication without writing an error response.
+     * This allows a caller to fall back to another authentication mechanism.
+     */
+    public boolean tryAuthenticate(ServletRequest request) {
+        HttpServletRequest httpRequest = (HttpServletRequest) request;
         String suppliedToken = httpRequest.getHeader(TOKEN_HEADER);
         if (!isTokenValid(suppliedToken)) {
             return false;
