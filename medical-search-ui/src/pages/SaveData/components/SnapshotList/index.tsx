@@ -202,7 +202,6 @@ const SnapshotList: React.FC = () => {
         options={{ fullScreen: true }}
         request={getSearchSnapshotList}
         columns={columns}
-        polling={5000}
         toolBarRender={() => [
           <Typography.Text key="quota" type="secondary">
             存储：{formatSize(quota?.usedSizeBytes)} / {formatSize(quota?.totalSizeBytes)}
