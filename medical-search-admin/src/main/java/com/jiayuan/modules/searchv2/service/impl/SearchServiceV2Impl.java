@@ -1,37 +1,27 @@
 package com.jiayuan.modules.searchv2.service.impl;
 
-import com.jiayuan.modules.search.dto.EsPageData;
+import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.search.request.SearchRequest;
-import com.jiayuan.modules.search.request.SearchSortDTO;
 import com.jiayuan.modules.search.service.LogSearchService;
 import com.jiayuan.modules.search.service.ResultFieldService;
 import com.jiayuan.modules.searchv2.component.SearchV2Component;
 import com.jiayuan.modules.searchv2.modal.SearchVo;
 import com.jiayuan.modules.searchv2.service.SearchServiceV2;
+import com.jiayuan.modules.security.user.SecurityUser;
 import com.jiayuan.modules.template.dto.FieldDTO;
 import com.jiayuan.modules.template.dto.TemplateDTO;
 import com.jiayuan.modules.template.dto.TemplateSearchConfig;
-import com.jiayuan.modules.template.service.TemplateService;
 import com.jiayuan.modules.template.service.TableFieldService;
-import com.jiayuan.modules.security.user.SecurityUser;
-import com.jiayuan.common.exception.BizException;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
+import com.jiayuan.modules.template.service.TemplateService;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
-/**
- * @Title: SearchServiceV2Impl
- * @Package: com.jiayuan.modules.search.service.impl
- * @Description: 检索业务实现类
- * @Author: 魏福万
- * @Date: 创建时间 2025/02/27
- */
 @Service
 public class SearchServiceV2Impl implements SearchServiceV2 {
 
@@ -52,6 +42,15 @@ public class SearchServiceV2Impl implements SearchServiceV2 {
 
     @Override
     public SearchVo search(SearchRequest request) {
+        return doSearch(request, true);
+    }
+
+    @Override
+    public SearchVo searchForSnapshot(SearchRequest request) {
+        return doSearch(request, false);
+    }
+
+    private SearchVo doSearch(SearchRequest request, boolean saveSearchLog) {
         List<FieldDTO> columns = resultFieldService.getUserShowFieldList();
         if (request.getTemplateId() != null) {
             TemplateDTO template = templateService.get(request.getTemplateId());
@@ -74,20 +73,20 @@ public class SearchServiceV2Impl implements SearchServiceV2 {
                         available.put(field.getFieldCode(), field);
                     }
                     if (!configuredSorts.isEmpty()) {
-                        List<SearchSortDTO> sorts = new ArrayList<>();
+                        List<com.jiayuan.modules.search.request.SearchSortDTO> sorts = new ArrayList<>();
                         for (TemplateSearchConfig.Sort configuredSort : configuredSorts) {
                             if (!"ms_visit_record".equals(configuredSort.getTableCode())
                                     || !available.containsKey(configuredSort.getFieldCode())) {
                                 throw new BizException("检索模板中的排序字段已不可用");
                             }
-                            SearchSortDTO sort = new SearchSortDTO();
+                            com.jiayuan.modules.search.request.SearchSortDTO sort =
+                                    new com.jiayuan.modules.search.request.SearchSortDTO();
                             sort.setTableCode(configuredSort.getTableCode());
                             sort.setFieldCode(configuredSort.getFieldCode());
                             sort.setMode(configuredSort.getMode());
                             sorts.add(sort);
                         }
                         request.setSorts(sorts);
-                        // 同步首个排序字段，兼容仍读取旧排序属性的调用方。
                         request.setOrderTableCode("ms_visit_record");
                         request.setOrderFieldCode(sorts.get(0).getFieldCode());
                         request.setOrderMode(sorts.get(0).getMode());
@@ -106,14 +105,13 @@ public class SearchServiceV2Impl implements SearchServiceV2 {
                 }
             }
         }
+
         request.setColumnList(columns);
         request.setHighlight(true);
-
-        final SearchVo pageData = searchV2Component.search(request);
-
-        //异步保存日志
-        logSearchService.saveLog(request);
-
+        SearchVo pageData = searchV2Component.search(request);
+        if (saveSearchLog) {
+            logSearchService.saveLog(request);
+        }
         return pageData;
     }
 }

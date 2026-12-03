@@ -89,4 +89,47 @@ declare namespace SAVEDATAAPI {
         createDate: string;
         createUserName: string;
     }
+
+    type SearchSnapshot = {
+        id: number | string;
+        name: string;
+        remark?: string;
+        dimension: number;
+        expression: string;
+        templateId?: number | string;
+        totalCount: number;
+        savedCount: number;
+        fileSize: number;
+        chunkCount: number;
+        status: string;
+        errorMessage?: string;
+        createUserName?: string;
+        createDate: string;
+        expireDate: string;
+    };
+
+    type SearchSnapshotColumn = {
+        title: string;
+        dataIndex: string;
+    };
+
+    type SearchSnapshotCreateParams = {
+        name: string;
+        remark?: string;
+        searchRequest: HOMEAPI.SnapshotSearchRequest;
+    };
+
+    type SearchSnapshotQuota = {
+        enabled: boolean;
+        maxRecords: number;
+        maxFileSizeBytes: number;
+        totalSizeBytes: number;
+        usedSizeBytes: number;
+        maxUserSnapshots: number;
+        userSnapshotCount: number;
+        retentionDays: number;
+        maxConcurrent: number;
+        runningTasks: number;
+    };
+
 }

@@ -11,6 +11,7 @@ import SearchInput from './SearchInput';
 import { findListByBatchType, getSearchListV2, queryEmr } from '@/services/home/api';
 import { CloseOutlined, ShareAltOutlined } from '@ant-design/icons';
 import SaveData from './SaveData';
+import SaveSnapshot from './SaveSnapshot';
 import ExpressionShareModal from '@/components/ExpressionShareModal';
 import { getSessionVal } from '@/utils';
 import { clearActiveSearchTemplate, getActiveSearchTemplate } from '@/services/searchTemplate/searchConfig';
@@ -484,6 +485,18 @@ const SearchList: React.FC = () => {
             />
           </span>
         </Tooltip>
+        <SaveSnapshot
+          searchRequest={{
+            expression: saveParams.expression,
+            dimension: saveParams.dimension,
+            templateId: activeTemplate?.id,
+            orderTableCode,
+            orderFieldCode,
+            orderMode,
+          }}
+          amount={saveParams.amount}
+          disabled={loading || !searchParams.trim() || saveParams.amount <= 0}
+        />
       </div>
 
       <div>

@@ -121,3 +121,61 @@ export async function pageFieldContent(
         ...(options || {}),
     });
 }
+
+
+/** 创建检索结果快照 */
+export async function createSearchSnapshot(
+    body: SAVEDATAAPI.SearchSnapshotCreateParams,
+    options?: { [key: string]: any },
+) {
+    return request<API.RequestResult>('/medical-search-admin/search/snapshot', {
+        method: 'POST',
+        data: body,
+        ...(options || {}),
+    });
+}
+
+/** 快照分页列表 */
+export async function getSearchSnapshotList(
+    params: { current?: number; pageSize?: number; name?: string },
+    options?: { [key: string]: any },
+) {
+    return getTablePageList('/medical-search-admin/search/snapshot/page', params, options);
+}
+
+/** 快照详情 */
+export async function getSearchSnapshotDetail(id: string | number, options?: { [key: string]: any }) {
+    return request<API.RequestResult>('/medical-search-admin/search/snapshot/' + id, {
+        method: 'GET',
+        ...(options || {}),
+    });
+}
+
+/** 快照记录分页 */
+export async function getSearchSnapshotRecords(
+    id: string | number,
+    params: { current?: number; pageSize?: number },
+    options?: { [key: string]: any },
+) {
+    return request<API.RequestResult>('/medical-search-admin/search/snapshot/' + id + '/records', {
+        method: 'GET',
+        params: { ...params },
+        ...(options || {}),
+    });
+}
+
+/** 删除快照 */
+export async function deleteSearchSnapshot(id: string | number, options?: { [key: string]: any }) {
+    return request<API.RequestResult>('/medical-search-admin/search/snapshot/' + id, {
+        method: 'DELETE',
+        ...(options || {}),
+    });
+}
+
+/** 快照存储配额 */
+export async function getSearchSnapshotQuota(options?: { [key: string]: any }) {
+    return request<API.RequestResult>('/medical-search-admin/search/snapshot/quota', {
+        method: 'GET',
+        ...(options || {}),
+    });
+}

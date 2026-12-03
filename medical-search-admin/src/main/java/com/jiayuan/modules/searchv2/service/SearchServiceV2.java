@@ -1,24 +1,20 @@
 package com.jiayuan.modules.searchv2.service;
 
-import com.jiayuan.modules.search.dto.EsPageData;
 import com.jiayuan.modules.search.request.SearchRequest;
 import com.jiayuan.modules.searchv2.modal.SearchVo;
 
 /**
- * @Title: SearchService
- * @Package: com.jiayuan.modules.search.service
- * @Description: 检索接口
- * @Author: 魏福万
- * @Date: 创建时间 2025/02/27
+ * 检索接口
  */
 public interface SearchServiceV2 {
 
     /**
-     * 检索
-     *
-     * @param request 输入参数
-     * @return 返回数据
+     * 执行检索并记录用户检索日志。
      */
     SearchVo search(SearchRequest request);
 
+    /**
+     * 执行快照分页检索，不重复写入检索日志。
+     */
+    SearchVo searchForSnapshot(SearchRequest request);
 }

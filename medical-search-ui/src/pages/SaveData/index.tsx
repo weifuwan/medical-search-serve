@@ -1,6 +1,6 @@
 import { DownOutlined, ExclamationCircleFilled, QuestionCircleOutlined } from '@ant-design/icons';
 import { history, useDispatch, useModel } from '@umijs/max';
-import { Button, Dropdown, message, Modal, notification, Space } from 'antd';
+import { Button, Dropdown, message, Modal, notification, Space, Tabs } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { ActionType, PageContainer, ProColumns, ProTable } from '@ant-design/pro-components';
@@ -16,6 +16,7 @@ import {
 } from '@/services/saveData/api';
 import { setSessionVal } from '@/utils';
 import RecycledStation from './components/RecycledStation';
+import SnapshotList from './components/SnapshotList';
 
 import { createContext } from 'react';
 import ExportAdvanced from './components/ExportAdvanced';
@@ -354,8 +355,13 @@ const SaveData: React.FC = () => {
 
   return (
     <PageContainer breadcrumb={{}} fixedHeader>
+      <Tabs
+        defaultActiveKey={sessionStorage.getItem('saveDataActiveTab') || 'plan'}
+        onChange={(key) => sessionStorage.setItem('saveDataActiveTab', key)}
+      >
+        <Tabs.TabPane tab="检索方案" key="plan">
       <ProTable<SAVEDATAAPI.SaveDataListItem, API.PageParams>
-        headerTitle="数据保存列表"
+        headerTitle="检索方案列表"
         actionRef={actionRef}
         rowKey="id"
         bordered
@@ -420,6 +426,11 @@ const SaveData: React.FC = () => {
           },
         }}
       />
+        </Tabs.TabPane>
+        <Tabs.TabPane tab="结果快照" key="snapshot">
+          <SnapshotList />
+        </Tabs.TabPane>
+      </Tabs>
 
       <JYModal
         title="回收站(保存)"

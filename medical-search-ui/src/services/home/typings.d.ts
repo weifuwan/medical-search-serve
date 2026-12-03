@@ -42,4 +42,14 @@ declare namespace HOMEAPI {
         orderFieldCode: string;
         orderMode: string;
     }
+
+    type SnapshotSearchRequest = {
+        expression: string;
+        dimension: number;
+        templateId?: number | string;
+        orderTableCode?: string;
+        orderFieldCode?: string;
+        orderMode?: string;
+    };
+
 }
