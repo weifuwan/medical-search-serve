@@ -155,10 +155,11 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         Long userId = requireCurrentUser().getUserId();
         int pageNumber = Math.max(1, current);
         int size = Math.max(1, Math.min(pageSize, 100));
+        String keyword = StrUtil.isBlank(name) ? null : name.trim();
         LambdaQueryWrapper<SearchSnapshotEntity> wrapper = new LambdaQueryWrapper<SearchSnapshotEntity>()
                 .eq(SearchSnapshotEntity::getCreator, userId)
                 .eq(SearchSnapshotEntity::getIsDeleted, 0)
-                .like(StrUtil.isNotBlank(name), SearchSnapshotEntity::getName, name.trim())
+                .like(StrUtil.isNotBlank(keyword), SearchSnapshotEntity::getName, keyword)
                 .orderByDesc(SearchSnapshotEntity::getCreateDate);
         Page<SearchSnapshotEntity> page = snapshotDao.selectPage(new Page<>(pageNumber, size), wrapper);
         List<SearchSnapshotDTO> list = new ArrayList<>();
