@@ -18,8 +18,10 @@ import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotCreateDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotQuotaDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotRecordPageDTO;
+import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotStorageDTO;
 import com.jiayuan.modules.searchsnapshot.entity.SearchSnapshotEntity;
 import com.jiayuan.modules.searchsnapshot.service.SearchSnapshotService;
+import com.jiayuan.modules.searchsnapshot.service.SearchSnapshotStorageService;
 import com.jiayuan.modules.security.user.SecurityUser;
 import com.jiayuan.modules.security.user.UserDetail;
 import com.jiayuan.modules.sys.entity.SysConfigEntity;
@@ -78,6 +80,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
     private final SysConfigService sysConfigService;
     private final ThreadPoolTaskExecutor threadPoolTaskExecutor;
     private final ObjectMapper objectMapper;
+    private final SearchSnapshotStorageService snapshotStorageService;
 
     private final Object storageQuotaLock = new Object();
 
@@ -100,9 +103,10 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         if (countRunningTasks() >= settings.maxConcurrent) {
             throw new BizException("当前保存任务较多，请稍后重试");
         }
-        if (getStorageUsedBytes() >= settings.totalSizeBytes) {
+        if (snapshotStorageService.getSnapshotUsedBytes() >= settings.totalSizeBytes) {
             throw new BizException("服务器快照存储空间已用完");
         }
+        snapshotStorageService.ensureAvailableSpace(0L, settings.minFreeSpaceBytes);
 
         Subject subject = SecurityUser.getSubject();
         if (subject == null) {
@@ -244,6 +248,13 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
     }
 
     @Override
+    public SearchSnapshotStorageDTO storage() {
+        requireCurrentUser();
+        SnapshotSettings settings = loadSettings();
+        return snapshotStorageService.getStorageInfo(settings.minFreeSpaceBytes, settings.totalSizeBytes);
+    }
+
+    @Override
     public void delete(Long id) {
         SearchSnapshotEntity entity = getOwnedSnapshot(id);
         if (RUNNING.equals(entity.getStatus()) || PENDING.equals(entity.getStatus())) {
@@ -327,22 +338,25 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
     private void writeChunk(Long snapshotId, int chunkNumber,
                             List<Map<String, Object>> records,
                             SnapshotSettings settings) throws IOException {
-        Path directory = resolveSnapshotDirectory(snapshotId);
-        Files.createDirectories(directory);
-        Path target = directory.resolve(String.format(Locale.ROOT, "part-%05d.jsonl.gz", chunkNumber));
-        Path temporary = directory.resolve(String.format(Locale.ROOT, "part-%05d.jsonl.gz.tmp", chunkNumber));
-
-        try (GZIPOutputStream gzip = new GZIPOutputStream(Files.newOutputStream(temporary));
-             BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(gzip, StandardCharsets.UTF_8))) {
-            for (Map<String, Object> record : records) {
-                writer.write(objectMapper.writeValueAsString(record));
-                writer.newLine();
-            }
-        }
-        Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-
-        long chunkSize = Files.size(target);
+        long estimatedSize = estimateChunkSize(records);
         synchronized (storageQuotaLock) {
+            snapshotStorageService.ensureAvailableSpace(estimatedSize, settings.minFreeSpaceBytes);
+
+            Path directory = resolveSnapshotDirectory(snapshotId);
+            Files.createDirectories(directory);
+            Path target = directory.resolve(String.format(Locale.ROOT, "part-%05d.jsonl.gz", chunkNumber));
+            Path temporary = directory.resolve(String.format(Locale.ROOT, "part-%05d.jsonl.gz.tmp", chunkNumber));
+
+            try (GZIPOutputStream gzip = new GZIPOutputStream(Files.newOutputStream(temporary));
+                 BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(gzip, StandardCharsets.UTF_8))) {
+                for (Map<String, Object> record : records) {
+                    writer.write(objectMapper.writeValueAsString(record));
+                    writer.newLine();
+                }
+            }
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+
+            long chunkSize = Files.size(target);
             SearchSnapshotEntity current = snapshotDao.selectById(snapshotId);
             if (current == null) {
                 Files.deleteIfExists(target);
@@ -353,16 +367,26 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
                 Files.deleteIfExists(target);
                 throw new BizException("快照超过管理员设置的单个文件大小限制");
             }
-            if (getStorageUsedBytes() + chunkSize > settings.totalSizeBytes) {
+            if (snapshotStorageService.getSnapshotUsedBytes() > settings.totalSizeBytes) {
                 Files.deleteIfExists(target);
-                throw new BizException("服务器快照存储空间不足");
+                throw new BizException("服务器快照存储空间不足，已超过管理员设置的总存储空间上限");
             }
+            snapshotStorageService.ensureAvailableSpace(0L, settings.minFreeSpaceBytes);
+
             current.setFileSize(currentFileSize + chunkSize);
             current.setSavedCount((current.getSavedCount() == null ? 0L : current.getSavedCount()) + records.size());
             current.setChunkCount(chunkNumber);
             current.setUpdateDate(new Date());
             snapshotDao.updateById(current);
         }
+    }
+
+    private long estimateChunkSize(List<Map<String, Object>> records) throws IOException {
+        long size = 0L;
+        for (Map<String, Object> record : records) {
+            size += objectMapper.writeValueAsBytes(record).length + 1L;
+        }
+        return size;
     }
 
     private List<Map<String, Object>> readChunk(Long snapshotId, int chunkNumber) throws IOException {
@@ -495,8 +519,10 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         settings.maxPeople = (int) configLong("search.snapshot.max.people", 10000L, 1L, Integer.MAX_VALUE);
         long maxFileSizeMb = configLong("search.snapshot.max.file.size.mb", 500L, 1L, 102400L);
         long totalSizeGb = configLong("search.snapshot.max.total.size.gb", 20L, 1L, 102400L);
+        long minFreeSpaceGb = configLong("search.snapshot.min.free.space.gb", 5L, 0L, 102400L);
         settings.maxFileSizeBytes = maxFileSizeMb * 1024L * 1024L;
         settings.totalSizeBytes = totalSizeGb * 1024L * 1024L * 1024L;
+        settings.minFreeSpaceBytes = minFreeSpaceGb * 1024L * 1024L * 1024L;
         settings.maxUserSnapshots = (int) configLong("search.snapshot.max.user.count", 20L, 1L, 100000L);
         settings.retentionDays = (int) configLong("search.snapshot.retention.days", 30L, 1L, 3650L);
         settings.maxConcurrent = (int) configLong("search.snapshot.max.concurrent", 2L, 1L, 100L);
@@ -600,6 +626,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         private int maxPeople;
         private long maxFileSizeBytes;
         private long totalSizeBytes;
+        private long minFreeSpaceBytes;
         private int maxUserSnapshots;
         private int retentionDays;
         private int maxConcurrent;
