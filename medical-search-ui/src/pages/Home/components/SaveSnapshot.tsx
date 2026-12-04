@@ -17,9 +17,6 @@ interface SaveSnapshotProps {
 const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disabled }) => {
   const [quota, setQuota] = useState<SAVEDATAAPI.SearchSnapshotQuota>();
   const [quotaLoading, setQuotaLoading] = useState(false);
-  const countUnit = searchRequest.dimension === 1 ? '人' : '人次';
-  const limitName = searchRequest.dimension === 1 ? '人数' : '人次';
-
   const loadQuota = async (): Promise<SAVEDATAAPI.SearchSnapshotQuota | undefined> => {
     setQuotaLoading(true);
     try {
@@ -56,7 +53,7 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
     }
     if (amount > currentQuota.maxRecords) {
       message.warning(
-        `当前检索结果共 ${amount.toLocaleString()} ${countUnit}，超过单次最大允许保存${limitName} ${currentQuota.maxRecords.toLocaleString()} ${countUnit}，请调整检索条件后重试`,
+        `当前检索结果共 ${amount.toLocaleString()} 条，超过单次最大允许保存数量 ${currentQuota.maxRecords.toLocaleString()} 条，请调整检索条件后重试`,
       );
       return false;
     }
@@ -91,7 +88,7 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
         <Alert
           type="warning"
           showIcon
-          message={`当前检索结果共 ${amount.toLocaleString()} ${countUnit}，单次最大允许保存${limitName}为 ${quota.maxRecords.toLocaleString()} ${countUnit}，超出限制，无法保存。`}
+          message={`当前检索结果共 ${amount.toLocaleString()} 条，单次最大允许保存数量为 ${quota.maxRecords.toLocaleString()} 条，超出限制，无法保存。`}
         />
       );
     }
@@ -99,7 +96,7 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
       <Alert
         type="info"
         showIcon
-        message={`当前检索结果共 ${amount.toLocaleString()} ${countUnit}，单次最大允许保存 ${quota.maxRecords.toLocaleString()} ${countUnit}。`}
+        message={`当前检索结果共 ${amount.toLocaleString()} 条，单次最大允许保存数量为 ${quota.maxRecords.toLocaleString()} 条。`}
       />
     );
   };

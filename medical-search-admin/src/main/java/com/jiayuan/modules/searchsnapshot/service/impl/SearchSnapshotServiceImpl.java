@@ -110,11 +110,14 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         }
 
         SearchRequest taskRequest = copySearchRequest(dto.getSearchRequest());
+        // 快照保存必须从第一页开始，并使用固定分块大小，确保预检结果可被异步任务直接复用。
+        taskRequest.setPage(1);
+        taskRequest.setSize(CHUNK_SIZE);
         SearchVo firstPage = searchServiceV2.searchForSnapshot(taskRequest);
         int total = firstPage == null ? 0 : firstPage.getTotal();
         int dimension = taskRequest.getDimension() == null ? 0 : taskRequest.getDimension();
         if (total > settings.maxRecords) {
-            throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords, dimension));
+            throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords));
         }
 
         SearchSnapshotEntity entity = new SearchSnapshotEntity();
@@ -270,9 +273,8 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
             request.setPage(1);
             request.setSize(CHUNK_SIZE);
             int total = firstPage == null ? 0 : firstPage.getTotal();
-            int dimension = request.getDimension() == null ? 0 : request.getDimension();
             if (total > settings.maxRecords) {
-                throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords, dimension));
+                throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords));
             }
 
             List<Map<String, String>> columns = firstPage == null || firstPage.getColumns() == null
@@ -517,12 +519,9 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         }
     }
 
-    private String maxRecordsExceededMessage(int total, int maxRecords, Integer dimension) {
-        boolean personDimension = Integer.valueOf(1).equals(dimension);
-        String unit = personDimension ? "人" : "人次";
-        String limitName = personDimension ? "人数" : "人次";
-        return "当前检索结果共 " + total + unit + "，超过单次最大允许保存" + limitName
-                + " " + maxRecords + unit + "，请调整检索条件后重试";
+    private String maxRecordsExceededMessage(int total, int maxRecords) {
+        return "当前检索结果共 " + total + " 条，超过单次最大允许保存数量 "
+                + maxRecords + " 条，请调整检索条件后重试";
     }
 
     private String toPublicErrorMessage(Exception e) {
