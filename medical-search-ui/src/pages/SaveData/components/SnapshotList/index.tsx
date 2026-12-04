@@ -12,14 +12,16 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   deleteSearchSnapshot,
+  downloadSearchSnapshot,
   getSearchSnapshotDetail,
   getSearchSnapshotList,
   getSearchSnapshotQuota,
   getSearchSnapshotRecords,
 } from '@/services/saveData/api';
+import { exportFun } from '@/utils';
 
 const statusMap: Record<string, { text: string; color: string }> = {
   PENDING: { text: '排队中', color: 'default' },
@@ -68,6 +70,7 @@ const SnapshotList: React.FC = () => {
   const [current, setCurrent] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | number>();
 
   const loadQuota = async () => {
     const result = await getSearchSnapshotQuota();
@@ -86,6 +89,33 @@ const SnapshotList: React.FC = () => {
       loadQuota();
     } else {
       message.error(result.msg || '删除失败');
+    }
+  };
+
+  const handleDownload = async (record: SAVEDATAAPI.SearchSnapshot) => {
+    if (record.status !== 'SUCCESS') return;
+    setDownloadingId(record.id);
+    try {
+      const result = await downloadSearchSnapshot(record.id);
+      const contentType = String(result?.headers?.['content-type'] || '').toLowerCase();
+      if (contentType.includes('json')) {
+        let errorMessage = '下载失败';
+        if (result?.data && typeof result.data.text === 'function') {
+          try {
+            const payload = JSON.parse(await result.data.text());
+            errorMessage = payload?.msg || errorMessage;
+          } catch {
+            // Ignore an unreadable error body and show the fallback message.
+          }
+        }
+        message.error(errorMessage);
+        return;
+      }
+      exportFun(result, () => message.success('下载成功'));
+    } catch (error: any) {
+      message.error(error?.message || '下载失败');
+    } finally {
+      setDownloadingId(undefined);
     }
   };
 
@@ -148,13 +178,18 @@ const SnapshotList: React.FC = () => {
     {
       title: '操作',
       valueType: 'option',
-      width: 120,
+      width: 160,
       render: (_, record) => (
         <Space split={<span style={{ color: '#d9d9d9' }}>|</span>}>
           {record.status === 'SUCCESS' ? (
             <a onClick={() => openPreview(record)}>查看</a>
           ) : (
             <Typography.Text type="secondary">查看</Typography.Text>
+          )}
+          {record.status === 'SUCCESS' ? (
+            <a onClick={() => handleDownload(record)}>下载</a>
+          ) : (
+            <Typography.Text type="secondary">下载</Typography.Text>
           )}
           {record.status === 'PENDING' || record.status === 'RUNNING' ? (
             <Typography.Text type="secondary">删除</Typography.Text>
@@ -220,6 +255,17 @@ const SnapshotList: React.FC = () => {
         visible={visible}
         destroyOnClose
         onClose={() => setVisible(false)}
+        extra={
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={downloadingId === snapshot?.id}
+            disabled={!snapshot || snapshot.status !== 'SUCCESS'}
+            onClick={() => snapshot && handleDownload(snapshot)}
+          >
+            下载
+          </Button>
+        }
       >
         <Table
           rowKey={(record: any, index?: number) => record.visit_no || record.key || index || 0}

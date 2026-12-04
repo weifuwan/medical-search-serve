@@ -1,6 +1,9 @@
 package com.jiayuan.modules.searchsnapshot.controller;
 
+import cn.hutool.core.util.StrUtil;
 import com.jiayuan.common.annotation.LogOperation;
+import com.jiayuan.common.exception.BizException;
+import com.jiayuan.common.utils.file.FileUtils;
 import com.jiayuan.common.page.PageData;
 import com.jiayuan.common.utils.Result;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotCreateDTO;
@@ -14,7 +17,9 @@ import io.swagger.annotations.ApiOperation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import javax.servlet.http.HttpServletResponse;
 import javax.validation.Valid;
+import java.io.IOException;
 
 /**
  * 检索结果快照
@@ -68,6 +73,23 @@ public class SearchSnapshotController {
             @RequestParam(value = "current", defaultValue = "1") int current,
             @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
         return Result.ok(searchSnapshotService.records(id, current, pageSize));
+    }
+
+    @GetMapping("{id}/download")
+    @ApiOperation("下载快照 Excel")
+    @LogOperation("下载检索结果快照")
+    public void download(@PathVariable("id") Long id, HttpServletResponse response) throws IOException {
+        SearchSnapshotDTO snapshot = searchSnapshotService.detail(id);
+        if (!"SUCCESS".equals(snapshot.getStatus())) {
+            throw new BizException("快照尚未保存完成或已过期");
+        }
+
+        String fileName = StrUtil.blankToDefault(snapshot.getName(), "检索结果快照")
+                .replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_") + ".xlsx";
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setCharacterEncoding("UTF-8");
+        FileUtils.setAttachmentResponseHeader(response, fileName);
+        searchSnapshotService.download(id, response.getOutputStream());
     }
 
     @DeleteMapping("{id}")

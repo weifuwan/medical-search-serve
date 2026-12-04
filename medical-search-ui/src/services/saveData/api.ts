@@ -164,6 +164,16 @@ export async function getSearchSnapshotRecords(
     });
 }
 
+/** 下载完整快照 Excel */
+export async function downloadSearchSnapshot(id: string | number, options?: { [key: string]: any }) {
+    return request<any>('/medical-search-admin/search/snapshot/' + id + '/download', {
+        method: 'GET',
+        responseType: 'blob',
+        getResponse: true,
+        ...(options || {}),
+    });
+}
+
 /** 删除快照 */
 export async function deleteSearchSnapshot(id: string | number, options?: { [key: string]: any }) {
     return request<API.RequestResult>('/medical-search-admin/search/snapshot/' + id, {

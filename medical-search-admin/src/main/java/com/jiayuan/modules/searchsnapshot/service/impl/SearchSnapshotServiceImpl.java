@@ -28,6 +28,18 @@ import com.jiayuan.modules.sys.entity.SysConfigEntity;
 import com.jiayuan.modules.sys.service.SysConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.WorkbookUtil;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.shiro.subject.Subject;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -37,6 +49,7 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -50,6 +63,9 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -226,6 +242,56 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         result.setCurrent(pageNumber);
         result.setPageSize(size);
         return result;
+    }
+
+    /**
+     * 流式导出完整快照。每次只读取一个 JSONL 分片，避免将整份快照加载到内存。
+     */
+    @Override
+    public void download(Long id, OutputStream outputStream) throws IOException {
+        if (outputStream == null) {
+            throw new BizException("下载输出流不可用");
+        }
+
+        SearchSnapshotEntity entity = getOwnedSnapshot(id);
+        if (!SUCCESS.equals(entity.getStatus())) {
+            throw new BizException("快照尚未保存完成或已过期");
+        }
+
+        SXSSFWorkbook workbook = new SXSSFWorkbook(100);
+        try {
+            workbook.setCompressTempFiles(true);
+            CellStyle headerStyle = createExcelHeaderStyle(workbook);
+            Set<String> usedSheetNames = new LinkedHashSet<>();
+            ExcelSheetWriter mainSheet = createExcelSheetWriter(
+                    workbook, "检索结果", parseColumns(entity.getColumnsJson()), headerStyle, usedSheetNames);
+            Map<String, ExcelSheetWriter> subTableSheets = new LinkedHashMap<>();
+
+            long exportedCount = 0L;
+            int chunkCount = entity.getChunkCount() == null ? 0 : entity.getChunkCount();
+            for (int chunkNumber = 1; chunkNumber <= chunkCount; chunkNumber++) {
+                List<Map<String, Object>> records = readChunk(id, chunkNumber);
+                for (Map<String, Object> record : records) {
+                    appendExcelRow(mainSheet, record);
+                    appendSubTableRows(workbook, record, subTableSheets, usedSheetNames, headerStyle);
+                    exportedCount++;
+                }
+            }
+
+            long expectedCount = entity.getSavedCount() == null ? 0L : entity.getSavedCount();
+            if (exportedCount != expectedCount) {
+                throw new BizException("快照文件不完整，无法下载，请联系管理员");
+            }
+
+            workbook.write(outputStream);
+            outputStream.flush();
+        } finally {
+            try {
+                workbook.dispose();
+            } finally {
+                workbook.close();
+            }
+        }
     }
 
     @Override
@@ -406,6 +472,150 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
             }
         }
         return records;
+    }
+
+    private CellStyle createExcelHeaderStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        style.setAlignment(HorizontalAlignment.CENTER);
+        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        Font font = workbook.createFont();
+        font.setBold(true);
+        style.setFont(font);
+        return style;
+    }
+
+    private ExcelSheetWriter createExcelSheetWriter(
+            Workbook workbook,
+            String requestedName,
+            List<? extends Map<String, ?>> columns,
+            CellStyle headerStyle,
+            Set<String> usedSheetNames) {
+        String baseName = WorkbookUtil.createSafeSheetName(StrUtil.blankToDefault(requestedName, "关联数据"));
+        if (StrUtil.isBlank(baseName)) {
+            baseName = "关联数据";
+        }
+        if (baseName.length() > 31) {
+            baseName = baseName.substring(0, 31);
+        }
+
+        String sheetName = baseName;
+        int suffixNumber = 2;
+        while (usedSheetNames.contains(sheetName)) {
+            String suffix = "_" + suffixNumber++;
+            sheetName = baseName.substring(0, Math.min(baseName.length(), 31 - suffix.length())) + suffix;
+        }
+        usedSheetNames.add(sheetName);
+
+        Sheet sheet = workbook.createSheet(sheetName);
+        sheet.createFreezePane(0, 1);
+        Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < columns.size(); i++) {
+            Map<String, ?> column = columns.get(i);
+            Object title = column.get("title");
+            Object dataIndex = column.get("dataIndex");
+            String header = title == null || StrUtil.isBlank(String.valueOf(title))
+                    ? (dataIndex == null ? "字段" + (i + 1) : String.valueOf(dataIndex))
+                    : String.valueOf(title);
+            Cell cell = headerRow.createCell(i);
+            cell.setCellValue(header);
+            cell.setCellStyle(headerStyle);
+            sheet.setColumnWidth(i, 20 * 256);
+        }
+        if (!columns.isEmpty()) {
+            sheet.setAutoFilter(new CellRangeAddress(0, 0, 0, columns.size() - 1));
+        }
+        return new ExcelSheetWriter(sheet, columns);
+    }
+
+    private void appendExcelRow(ExcelSheetWriter writer, Map<String, Object> values) throws IOException {
+        if (writer.nextRow >= 1_048_576) {
+            throw new BizException("单个工作表的数据超过 Excel 最大行数限制");
+        }
+
+        Row row = writer.sheet.createRow(writer.nextRow++);
+        for (int i = 0; i < writer.columns.size(); i++) {
+            Object field = writer.columns.get(i).get("dataIndex");
+            if (field == null) {
+                continue;
+            }
+            Object value = values.get(String.valueOf(field));
+            if (value != null) {
+                row.createCell(i).setCellValue(toExcelText(value));
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void appendSubTableRows(
+            Workbook workbook,
+            Map<String, Object> record,
+            Map<String, ExcelSheetWriter> subTableSheets,
+            Set<String> usedSheetNames,
+            CellStyle headerStyle) throws IOException {
+        Object subTablesValue = record.get("jykj_subTables");
+        if (!(subTablesValue instanceof List)) {
+            return;
+        }
+
+        for (Object subTableValue : (List<?>) subTablesValue) {
+            if (!(subTableValue instanceof Map)) {
+                continue;
+            }
+            Map<String, Object> subTable = (Map<String, Object>) subTableValue;
+            Object tableNameValue = subTable.get("tableName");
+            String tableName = tableNameValue == null
+                    ? "关联数据" : StrUtil.blankToDefault(String.valueOf(tableNameValue), "关联数据");
+
+            List<Map<String, Object>> data = toExcelMapList(subTable.get("data"));
+            List<Map<String, Object>> columns = toExcelMapList(subTable.get("columns"));
+            if (columns.isEmpty() && !data.isEmpty()) {
+                columns = inferExcelColumns(data.get(0));
+            }
+            if (columns.isEmpty()) {
+                continue;
+            }
+
+            ExcelSheetWriter writer = subTableSheets.get(tableName);
+            if (writer == null) {
+                writer = createExcelSheetWriter(workbook, tableName, columns, headerStyle, usedSheetNames);
+                subTableSheets.put(tableName, writer);
+            }
+            for (Map<String, Object> row : data) {
+                appendExcelRow(writer, row);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> toExcelMapList(Object value) {
+        if (!(value instanceof List)) {
+            return Collections.emptyList();
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : (List<?>) value) {
+            if (item instanceof Map) {
+                result.add((Map<String, Object>) item);
+            }
+        }
+        return result;
+    }
+
+    private List<Map<String, Object>> inferExcelColumns(Map<String, Object> row) {
+        List<Map<String, Object>> columns = new ArrayList<>();
+        for (String field : row.keySet()) {
+            Map<String, Object> column = new LinkedHashMap<>();
+            column.put("title", field);
+            column.put("dataIndex", field);
+            columns.add(column);
+        }
+        return columns;
+    }
+
+    private String toExcelText(Object value) throws IOException {
+        String text = value instanceof Map || value instanceof Iterable || value.getClass().isArray()
+                ? objectMapper.writeValueAsString(value) : String.valueOf(value);
+        return text.length() > 32767 ? text.substring(0, 32767) : text;
     }
 
     private SearchSnapshotEntity getOwnedSnapshot(Long id) {
@@ -618,6 +828,17 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
             entity.setChunkCount(0);
             entity.setUpdateDate(now);
             snapshotDao.updateById(entity);
+        }
+    }
+
+    private static class ExcelSheetWriter {
+        private final Sheet sheet;
+        private final List<? extends Map<String, ?>> columns;
+        private int nextRow = 1;
+
+        private ExcelSheetWriter(Sheet sheet, List<? extends Map<String, ?>> columns) {
+            this.sheet = sheet;
+            this.columns = columns;
         }
     }
 
