@@ -10,11 +10,13 @@ const Base: React.FC = () => {
     const [storageLoading, setStorageLoading] = useState(false)
     const [configuredTotalGb, setConfiguredTotalGb] = useState<number>()
 
-    const formatBytes = (value?: number) => {
-        if (value === undefined || value === null) return '-'
-        if (value === 0) return '0 B'
+    const formatBytes = (value?: number | string | null) => {
+        if (value === undefined || value === null || value === '') return '-'
+        let size = Number(value)
+        if (!Number.isFinite(size) || size < 0) return '-'
+        if (size === 0) return '0 B'
+
         const units = ['B', 'KB', 'MB', 'GB', 'TB']
-        let size = value
         let unitIndex = 0
         while (size >= 1024 && unitIndex < units.length - 1) {
             size /= 1024
@@ -23,12 +25,27 @@ const Base: React.FC = () => {
         return `${size.toFixed(size >= 10 || unitIndex === 0 ? 1 : 2)} ${units[unitIndex]}`
     }
 
+    const toNumber = (value: unknown): number => {
+        const numberValue = Number(value)
+        return Number.isFinite(numberValue) ? numberValue : 0
+    }
+
     const getStorageInfo = async () => {
         setStorageLoading(true)
         try {
             const { code, data } = await getSearchSnapshotStorage()
-            if (code === 0) {
-                setStorageInfo(data)
+            if (code === 0 && data) {
+                setStorageInfo({
+                    ...data,
+                    totalSpaceBytes: toNumber(data.totalSpaceBytes),
+                    usedSpaceBytes: toNumber(data.usedSpaceBytes),
+                    availableSpaceBytes: toNumber(data.availableSpaceBytes),
+                    snapshotUsedBytes: toNumber(data.snapshotUsedBytes),
+                    minFreeSpaceBytes: toNumber(data.minFreeSpaceBytes),
+                    configuredMaxSizeBytes: toNumber(data.configuredMaxSizeBytes),
+                    maxConfigurableSizeBytes: toNumber(data.maxConfigurableSizeBytes),
+                    maxConfigurableSizeGb: toNumber(data.maxConfigurableSizeGb),
+                })
             } else {
                 setStorageInfo(undefined)
                 message.warning('获取服务器磁盘信息失败')
