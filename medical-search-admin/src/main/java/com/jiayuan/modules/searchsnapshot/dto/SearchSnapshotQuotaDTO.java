@@ -10,6 +10,7 @@ public class SearchSnapshotQuotaDTO {
 
     private Boolean enabled;
     private Integer maxRecords;
+    private Integer maxPeople;
     private Long maxFileSizeBytes;
     private Long totalSizeBytes;
     private Long usedSizeBytes;
