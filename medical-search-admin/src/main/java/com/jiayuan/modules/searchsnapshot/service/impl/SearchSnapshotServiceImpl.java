@@ -110,18 +110,25 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         }
 
         SearchRequest taskRequest = copySearchRequest(dto.getSearchRequest());
+        SearchVo firstPage = searchServiceV2.searchForSnapshot(taskRequest);
+        int total = firstPage == null ? 0 : firstPage.getTotal();
+        int dimension = taskRequest.getDimension() == null ? 0 : taskRequest.getDimension();
+        if (total > settings.maxRecords) {
+            throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords, dimension));
+        }
+
         SearchSnapshotEntity entity = new SearchSnapshotEntity();
         entity.setCreator(user.getUserId());
         entity.setCreateUserName(StrUtil.blankToDefault(user.getRealName(), user.getUserName()));
         entity.setName(dto.getName().trim());
         entity.setRemark(dto.getRemark());
         entity.setExpression(taskRequest.getExpression());
-        entity.setDimension(taskRequest.getDimension() == null ? 0 : taskRequest.getDimension());
+        entity.setDimension(dimension);
         entity.setTemplateId(taskRequest.getTemplateId());
         entity.setOrderTableCode(taskRequest.getOrderTableCode());
         entity.setOrderFieldCode(taskRequest.getOrderFieldCode());
         entity.setOrderMode(taskRequest.getOrderMode());
-        entity.setTotalCount(0L);
+        entity.setTotalCount((long) total);
         entity.setSavedCount(0L);
         entity.setFileSize(0L);
         entity.setChunkCount(0);
@@ -137,7 +144,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         snapshotDao.updateById(entity);
 
         final Long snapshotId = entity.getId();
-        Runnable task = subject.associateWith(() -> processSnapshot(snapshotId, taskRequest));
+        Runnable task = subject.associateWith(() -> processSnapshot(snapshotId, taskRequest, firstPage));
         try {
             threadPoolTaskExecutor.execute(task);
         } catch (RejectedExecutionException e) {
@@ -249,7 +256,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         snapshotDao.updateById(entity);
     }
 
-    private void processSnapshot(Long snapshotId, SearchRequest request) {
+    private void processSnapshot(Long snapshotId, SearchRequest request, SearchVo firstPage) {
         try {
             SearchSnapshotEntity snapshot = snapshotDao.selectById(snapshotId);
             if (snapshot == null || snapshot.getIsDeleted() != null && snapshot.getIsDeleted() == 1) {
@@ -262,10 +269,10 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
             SnapshotSettings settings = loadSettings();
             request.setPage(1);
             request.setSize(CHUNK_SIZE);
-            SearchVo firstPage = searchServiceV2.searchForSnapshot(request);
             int total = firstPage == null ? 0 : firstPage.getTotal();
+            int dimension = request.getDimension() == null ? 0 : request.getDimension();
             if (total > settings.maxRecords) {
-                throw new BizException("检索结果超过管理员设置的单次保存数量上限");
+                throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords, dimension));
             }
 
             List<Map<String, String>> columns = firstPage == null || firstPage.getColumns() == null
@@ -510,10 +517,19 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         }
     }
 
+    private String maxRecordsExceededMessage(int total, int maxRecords, Integer dimension) {
+        boolean personDimension = Integer.valueOf(1).equals(dimension);
+        String unit = personDimension ? "人" : "人次";
+        String limitName = personDimension ? "人数" : "人次";
+        return "当前检索结果共 " + total + unit + "，超过单次最大允许保存" + limitName
+                + " " + maxRecords + unit + "，请调整检索条件后重试";
+    }
+
     private String toPublicErrorMessage(Exception e) {
         String message = e.getMessage();
         if (StrUtil.isNotBlank(message)
-                && (message.contains("管理员设置") || message.contains("存储空间") || message.contains("数量上限"))) {
+                && (message.contains("管理员设置") || message.contains("存储空间")
+                || message.contains("数量上限") || message.contains("最大允许保存"))) {
             return message;
         }
         return "保存失败，请检查检索条件或联系管理员";
