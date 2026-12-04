@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Form, Input, InputNumber, Switch, Button, message, Card, Row, Col, Progress, Tag, Alert, Space, Statistic, Typography } from 'antd';
+import { Form, Input, InputNumber, Switch, Button, message, Row, Col, Space, Typography } from 'antd';
 import { getConfigList, saveConfigList } from '@/services/systemSet/api'
 import { getSearchSnapshotStorage } from '@/services/saveData/api'
 
@@ -142,113 +142,92 @@ const Base: React.FC = () => {
                 confgList?.map((item, index) => (
                     <div key={item.moduleId}>
                         <h3>{item.moduleName}</h3>
-                        {item.children.some(child => child.configCode === 'search.snapshot.max.total.size.gb') && (
-                            <Card
-                                size="small"
-                                style={{ maxWidth: 900, marginBottom: 16 }}
-                                title={
-                                    <Space>
-                                        <span>服务器磁盘情况</span>
-                                        {storageInfo?.available && <Tag color="success">实时获取</Tag>}
-                                    </Space>
-                                }
-                                extra={
-                                    <Button size="small" loading={storageLoading} onClick={getStorageInfo}>
-                                        刷新
-                                    </Button>
-                                }
-                            >
-                                {storageInfo?.available ? (
-                                    <>
-                                        <Typography.Text type="secondary">
-                                            统计范围：快照存储目录所在文件系统（{storageInfo.storagePath}）
-                                        </Typography.Text>
-                                        <Progress
-                                            percent={storageInfo.totalSpaceBytes > 0
-                                                ? Math.min(100, Math.round(storageInfo.usedSpaceBytes / storageInfo.totalSpaceBytes * 100))
-                                                : 0}
-                                            status={storageInfo.availableSpaceBytes <= storageInfo.minFreeSpaceBytes ? 'exception' : 'normal'}
-                                        />
-                                        <Row gutter={[16, 16]}>
-                                            <Col xs={12} md={6}>
-                                                <Statistic title="磁盘总容量" value={formatBytes(storageInfo.totalSpaceBytes)} />
-                                            </Col>
-                                            <Col xs={12} md={6}>
-                                                <Statistic title="磁盘已用空间" value={formatBytes(storageInfo.usedSpaceBytes)} />
-                                            </Col>
-                                            <Col xs={12} md={6}>
-                                                <Statistic title="剩余可用空间" value={formatBytes(storageInfo.availableSpaceBytes)} />
-                                            </Col>
-                                            <Col xs={12} md={6}>
-                                                <Statistic title="快照实际占用" value={formatBytes(storageInfo.snapshotUsedBytes)} />
-                                            </Col>
-                                        </Row>
-                                        <Typography.Text type="secondary">
-                                            当前快照配置上限：{formatBytes(storageInfo.configuredMaxSizeBytes)}
-                                            {' · '}
-                                            当前磁盘条件下最多可配置：{storageInfo.maxConfigurableSizeGb} GB
-                                        </Typography.Text>
-                                        {configuredTotalGb !== undefined && configuredTotalGb > storageInfo.maxConfigurableSizeGb && (
-                                            <Alert
-                                                style={{ marginTop: 12 }}
-                                                type="warning"
-                                                showIcon
-                                                message={`当前配置的快照总上限为 ${configuredTotalGb} GB，已超过磁盘允许配置的 ${storageInfo.maxConfigurableSizeGb} GB；建议降低配置。`}
-                                            />
-                                        )}
-                                    </>
-                                ) : (
-                                    <Alert
-                                        type={storageLoading ? 'info' : 'error'}
-                                        showIcon
-                                        message={storageLoading
-                                            ? '正在读取快照存储目录所在磁盘信息...'
-                                            : storageInfo?.errorMessage || '暂时无法获取快照存储目录所在磁盘信息'}
-                                    />
-                                )}
-                            </Card>
-                        )}
                         <Form form={form} labelCol={{ span: 6 }} >
                             {
                                 item.children.map(child => (
-                                    <Form.Item
-                                        key={child.configCode}
-                                        label={child.configName}
-                                        rules={[{ required: true, message: '请输入!' }]}
-                                        style={{ marginTop: '16px' }}
-
-                                    >
-                                        {
-                                            child.configType == 1 &&
-                                            <Form.Item name={child.configCode} noStyle>
-                                                <Input style={{ width: '250px' }} />
-                                            </Form.Item>
-                                        }
-                                        {
-                                            child.configType == 2 &&
-                                            <Form.Item name={child.configCode} noStyle valuePropName="checked">
-                                                <Switch />
-                                            </Form.Item>
-                                        }
-                                        {
-                                            child.configType == 3 &&
-                                            <Form.Item name={child.configCode} noStyle>
-                                                <InputNumber
-                                                    min={child.configCode === 'search.snapshot.min.free.space.gb' ? 0 : 1}
-                                                    max={child.configCode === 'search.snapshot.max.total.size.gb' && storageInfo?.available
-                                                        ? Math.max(storageInfo.maxConfigurableSizeGb, configuredTotalGb || 0)
-                                                        : undefined}
-                                                    precision={0}
-                                                />
-                                            </Form.Item>
-                                        }
-                                        <span style={{ marginLeft: '16px' }}>
-                                            提示：{child.description}
-                                            {child.configCode === 'search.snapshot.max.total.size.gb' && storageInfo?.available
-                                                ? `，当前磁盘最多允许配置 ${storageInfo.maxConfigurableSizeGb} GB`
-                                                : ''}
-                                        </span>
-                                    </Form.Item>
+                                    <React.Fragment key={child.configCode}>
+                                        {child.configCode === 'search.snapshot.max.total.size.gb' && (
+                                            <div
+                                                style={{
+                                                    maxWidth: 900,
+                                                    margin: '18px 0 4px',
+                                                    padding: '10px 14px',
+                                                    background: '#fafafa',
+                                                    borderRadius: 6,
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    flexWrap: 'wrap',
+                                                    gap: 12,
+                                                }}
+                                            >
+                                                <Space size={24} wrap>
+                                                    <Typography.Text type="secondary">服务器磁盘</Typography.Text>
+                                                    {storageInfo?.available ? (
+                                                        <>
+                                                            <Space size={6}>
+                                                                <Typography.Text type="secondary">总容量</Typography.Text>
+                                                                <Typography.Text strong>{formatBytes(storageInfo.totalSpaceBytes)}</Typography.Text>
+                                                            </Space>
+                                                            <Space size={6}>
+                                                                <Typography.Text type="secondary">已用</Typography.Text>
+                                                                <Typography.Text strong>{formatBytes(storageInfo.usedSpaceBytes)}</Typography.Text>
+                                                            </Space>
+                                                            <Space size={6}>
+                                                                <Typography.Text type="secondary">剩余</Typography.Text>
+                                                                <Typography.Text strong>{formatBytes(storageInfo.availableSpaceBytes)}</Typography.Text>
+                                                            </Space>
+                                                        </>
+                                                    ) : (
+                                                        <Typography.Text type="secondary">
+                                                            {storageLoading
+                                                                ? '正在获取磁盘信息...'
+                                                                : storageInfo?.errorMessage || '暂时无法获取磁盘信息'}
+                                                        </Typography.Text>
+                                                    )}
+                                                </Space>
+                                                <Button type="link" size="small" loading={storageLoading} onClick={getStorageInfo}>
+                                                    刷新
+                                                </Button>
+                                            </div>
+                                        )}
+                                        <Form.Item
+                                            label={child.configName}
+                                            rules={[{ required: true, message: '请输入!' }]}
+                                            style={{ marginTop: '16px' }}
+                                        >
+                                            {
+                                                child.configType == 1 &&
+                                                <Form.Item name={child.configCode} noStyle>
+                                                    <Input style={{ width: '250px' }} />
+                                                </Form.Item>
+                                            }
+                                            {
+                                                child.configType == 2 &&
+                                                <Form.Item name={child.configCode} noStyle valuePropName="checked">
+                                                    <Switch />
+                                                </Form.Item>
+                                            }
+                                            {
+                                                child.configType == 3 &&
+                                                <Form.Item name={child.configCode} noStyle>
+                                                    <InputNumber
+                                                        min={child.configCode === 'search.snapshot.min.free.space.gb' ? 0 : 1}
+                                                        max={child.configCode === 'search.snapshot.max.total.size.gb' && storageInfo?.available
+                                                            ? Math.max(storageInfo.maxConfigurableSizeGb, configuredTotalGb || 0)
+                                                            : undefined}
+                                                        precision={0}
+                                                    />
+                                                </Form.Item>
+                                            }
+                                            <span style={{ marginLeft: '16px' }}>
+                                                提示：{child.description}
+                                                {child.configCode === 'search.snapshot.max.total.size.gb' && storageInfo?.available
+                                                    ? `，当前磁盘最多允许配置 ${storageInfo.maxConfigurableSizeGb} GB`
+                                                    : ''}
+                                            </span>
+                                        </Form.Item>
+                                    </React.Fragment>
                                 ))
                             }
                             {
