@@ -33,7 +33,7 @@ const SaveData: React.FC<SaveDataProps> = (props) => {
             message.error('失败')
 
         } else {
-            message.success('成功')
+            message.success('检索方案保存成功')
 
             history.push(
                 {
@@ -48,10 +48,10 @@ const SaveData: React.FC<SaveDataProps> = (props) => {
             width={600}
             form={form}
             formRef={formRef}
-            title={'数据保存'}
+            title={'保存检索方案'}
             trigger={
                 <Button type='primary' disabled={disabled}>
-                    数据保存
+                    保存检索方案
                     <SaveOutlined />
                 </Button>}
             autoFocusFirstInput
