@@ -41,6 +41,15 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
     }
   };
 
+  const getCountLimit = (currentQuota: SAVEDATAAPI.SearchSnapshotQuota) => {
+    const isPeopleDimension = Number(searchRequest.dimension) === 1;
+    return {
+      maxCount: isPeopleDimension ? currentQuota.maxPeople : currentQuota.maxRecords,
+      unit: isPeopleDimension ? '人' : '人次',
+      limitLabel: isPeopleDimension ? '单次最大允许保存人数' : '单次最大允许保存人次',
+    };
+  };
+
   const handleSubmit = async (values: { name: string; remark?: string }) => {
     // 提交前刷新一次配额，避免管理员调整限制后仍使用旧值。
     const currentQuota = await loadQuota();
@@ -51,9 +60,10 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
       message.warning('管理员已关闭检索结果在线保存');
       return false;
     }
-    if (amount > currentQuota.maxRecords) {
+    const { maxCount, unit, limitLabel } = getCountLimit(currentQuota);
+    if (amount > maxCount) {
       message.warning(
-        `当前检索结果共 ${amount.toLocaleString()} 条，超过单次最大允许保存数量 ${currentQuota.maxRecords.toLocaleString()} 条，请调整检索条件后重试`,
+        `当前检索结果共 ${amount.toLocaleString()} ${unit}，超过${limitLabel} ${maxCount.toLocaleString()} ${unit}，请调整检索条件后重试`,
       );
       return false;
     }
@@ -67,7 +77,7 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
       message.error(msg || '提交失败');
       return false;
     }
-    message.success('已提交保存任务');
+    message.success('快照保存任务已提交');
     sessionStorage.setItem('saveDataActiveTab', 'snapshot');
     history.push('/saveData');
     return true;
@@ -83,12 +93,13 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
     if (!quota.enabled) {
       return <Alert type="warning" showIcon message="管理员已关闭检索结果在线保存。" />;
     }
-    if (amount > quota.maxRecords) {
+    const { maxCount, unit, limitLabel } = getCountLimit(quota);
+    if (amount > maxCount) {
       return (
         <Alert
           type="warning"
           showIcon
-          message={`当前检索结果共 ${amount.toLocaleString()} 条，单次最大允许保存数量为 ${quota.maxRecords.toLocaleString()} 条，超出限制，无法保存。`}
+          message={`当前检索结果共 ${amount.toLocaleString()} ${unit}，${limitLabel}为 ${maxCount.toLocaleString()} ${unit}，超出限制，无法保存。`}
         />
       );
     }
@@ -96,18 +107,18 @@ const SaveSnapshot: React.FC<SaveSnapshotProps> = ({ searchRequest, amount, disa
       <Alert
         type="info"
         showIcon
-        message={`当前检索结果共 ${amount.toLocaleString()} 条，单次最大允许保存数量为 ${quota.maxRecords.toLocaleString()} 条。`}
+        message={`当前检索结果共 ${amount.toLocaleString()} ${unit}，${limitLabel}为 ${maxCount.toLocaleString()} ${unit}。`}
       />
     );
   };
 
   return (
     <ModalForm
-      title="保存检索结果"
+      title="保存检索结果快照"
       width={480}
       trigger={
         <Button icon={<DatabaseOutlined />} disabled={disabled}>
-          保存结果
+          保存结果快照
         </Button>
       }
       modalProps={{ destroyOnClose: true }}
