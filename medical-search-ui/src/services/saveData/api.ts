@@ -179,3 +179,11 @@ export async function getSearchSnapshotQuota(options?: { [key: string]: any }) {
         ...(options || {}),
     });
 }
+
+/** 快照存储目录所在磁盘资源信息 */
+export async function getSearchSnapshotStorage(options?: { [key: string]: any }) {
+    return request<API.RequestResult>('/medical-search-admin/search/snapshot/storage', {
+        method: 'GET',
+        ...(options || {}),
+    });
+}
