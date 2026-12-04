@@ -7,6 +7,7 @@ import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotCreateDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotQuotaDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotRecordPageDTO;
+import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotStorageDTO;
 import com.jiayuan.modules.searchsnapshot.service.SearchSnapshotService;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -46,6 +47,12 @@ public class SearchSnapshotController {
     @ApiOperation("快照存储配额")
     public Result<SearchSnapshotQuotaDTO> quota() {
         return Result.ok(searchSnapshotService.quota());
+    }
+
+    @GetMapping("storage")
+    @ApiOperation("快照存储目录所在磁盘资源信息")
+    public Result<SearchSnapshotStorageDTO> storage() {
+        return Result.ok(searchSnapshotService.storage());
     }
 
     @GetMapping("{id}")
