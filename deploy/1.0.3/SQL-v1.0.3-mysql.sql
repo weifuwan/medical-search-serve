@@ -41,41 +41,48 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_co
 INSERT INTO sys_config
 (id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
  deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
-SELECT 3012, '7', 'search.snapshot.max.records', '单次最大保存数量', '单次快照允许保存的最大记录数', '10000', '3', 2,
+SELECT 3012, '7', 'search.snapshot.max.records', '单次最大保存人次', '按人次检索时，单次快照允许保存的最大人次数', '10000', '3', 2,
        '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
 WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.max.records');
 
 INSERT INTO sys_config
 (id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
  deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
-SELECT 3013, '7', 'search.snapshot.max.file.size.mb', '单个快照大小上限(MB)', '单个快照文件允许占用的最大空间', '500', '3', 3,
+SELECT 3018, '7', 'search.snapshot.max.people', '单次最大保存人数', '按人数检索时，单次快照允许保存的最大人数', '10000', '3', 3,
+       '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.max.people');
+
+INSERT INTO sys_config
+(id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
+ deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
+SELECT 3013, '7', 'search.snapshot.max.file.size.mb', '单个快照大小上限(MB)', '单个快照文件允许占用的最大空间', '500', '3', 4,
        '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
 WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.max.file.size.mb');
 
 INSERT INTO sys_config
 (id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
  deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
-SELECT 3014, '7', 'search.snapshot.max.total.size.gb', '总存储空间上限(GB)', '所有快照允许占用的最大磁盘空间', '20', '3', 4,
+SELECT 3014, '7', 'search.snapshot.max.total.size.gb', '总存储空间上限(GB)', '所有快照允许占用的最大磁盘空间', '20', '3', 5,
        '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
 WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.max.total.size.gb');
 
 INSERT INTO sys_config
 (id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
  deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
-SELECT 3015, '7', 'search.snapshot.max.user.count', '每人最大快照数量', '每个用户最多保留的有效快照数量', '20', '3', 5,
+SELECT 3015, '7', 'search.snapshot.max.user.count', '每人最大快照数量', '每个用户最多保留的有效快照数量', '20', '3', 6,
        '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
 WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.max.user.count');
 
 INSERT INTO sys_config
 (id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
  deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
-SELECT 3016, '7', 'search.snapshot.retention.days', '快照保留时间(天)', '快照到期后自动清理文件并释放空间', '30', '3', 6,
+SELECT 3016, '7', 'search.snapshot.retention.days', '快照保留时间(天)', '快照到期后自动清理文件并释放空间', '30', '3', 7,
        '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
 WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.retention.days');
 
 INSERT INTO sys_config
 (id, module_id, config_code, config_name, description, config_value, config_type, sort_code,
  deleted_flag, create_by, create_time, update_by, update_time, sys_id, web_show, module_name)
-SELECT 3017, '7', 'search.snapshot.max.concurrent', '最大并发保存任务', '同时运行的快照保存任务数量', '2', '3', 7,
+SELECT 3017, '7', 'search.snapshot.max.concurrent', '最大并发保存任务', '同时运行的快照保存任务数量', '2', '3', 8,
        '0', '1067246875800000001', NOW(), '1067246875800000001', NOW(), 'CBDSES', 'Y', '检索结果保存'
 WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE sys_id = 'CBDSES' AND config_code = 'search.snapshot.max.concurrent');
