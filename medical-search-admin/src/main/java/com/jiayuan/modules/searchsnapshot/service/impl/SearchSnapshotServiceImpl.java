@@ -570,6 +570,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         String message = e.getMessage();
         if (StrUtil.isNotBlank(message)
                 && (message.contains("管理员设置") || message.contains("存储空间")
+                || message.contains("磁盘") || message.contains("可用空间")
                 || message.contains("数量上限") || message.contains("最大允许保存"))) {
             return message;
         }
