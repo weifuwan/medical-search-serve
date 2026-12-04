@@ -5,6 +5,7 @@ import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotCreateDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotQuotaDTO;
 import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotRecordPageDTO;
+import com.jiayuan.modules.searchsnapshot.dto.SearchSnapshotStorageDTO;
 
 /**
  * 检索结果快照服务
@@ -20,6 +21,8 @@ public interface SearchSnapshotService {
     SearchSnapshotRecordPageDTO records(Long id, int current, int pageSize);
 
     SearchSnapshotQuotaDTO quota();
+
+    SearchSnapshotStorageDTO storage();
 
     void delete(Long id);
 }
