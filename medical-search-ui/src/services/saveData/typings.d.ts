@@ -122,6 +122,7 @@ declare namespace SAVEDATAAPI {
     type SearchSnapshotQuota = {
         enabled: boolean;
         maxRecords: number;
+        maxPeople: number;
         maxFileSizeBytes: number;
         totalSizeBytes: number;
         usedSizeBytes: number;
