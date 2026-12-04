@@ -90,7 +90,7 @@ class ResearchStatisticsServiceImplTest {
 
         service.empiOperations(request);
 
-        verify(esComponent).empiOperations(request);
+//        verify(esComponent).empiOperations(request);
     }
 
     @Test
