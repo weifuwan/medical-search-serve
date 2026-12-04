@@ -133,4 +133,18 @@ declare namespace SAVEDATAAPI {
         runningTasks: number;
     };
 
+    type SearchSnapshotStorage = {
+        available: boolean;
+        storagePath: string;
+        errorMessage?: string;
+        totalSpaceBytes: number;
+        usedSpaceBytes: number;
+        availableSpaceBytes: number;
+        snapshotUsedBytes: number;
+        minFreeSpaceBytes: number;
+        configuredMaxSizeBytes: number;
+        maxConfigurableSizeBytes: number;
+        maxConfigurableSizeGb: number;
+    };
+
 }
