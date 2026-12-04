@@ -30,9 +30,11 @@ const Base: React.FC = () => {
             if (code === 0) {
                 setStorageInfo(data)
             } else {
+                setStorageInfo(undefined)
                 message.warning('获取服务器磁盘信息失败')
             }
         } catch {
+            setStorageInfo(undefined)
             message.warning('获取服务器磁盘信息失败，请检查快照存储目录')
         } finally {
             setStorageLoading(false)
@@ -180,9 +182,11 @@ const Base: React.FC = () => {
                                     </>
                                 ) : (
                                     <Alert
-                                        type="error"
+                                        type={storageLoading ? 'info' : 'error'}
                                         showIcon
-                                        message={storageInfo?.errorMessage || '暂时无法获取快照存储目录所在磁盘信息'}
+                                        message={storageLoading
+                                            ? '正在读取快照存储目录所在磁盘信息...'
+                                            : storageInfo?.errorMessage || '暂时无法获取快照存储目录所在磁盘信息'}
                                     />
                                 )}
                             </Card>
