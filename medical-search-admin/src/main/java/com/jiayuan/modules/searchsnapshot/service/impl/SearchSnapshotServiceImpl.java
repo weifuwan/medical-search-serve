@@ -116,9 +116,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         SearchVo firstPage = searchServiceV2.searchForSnapshot(taskRequest);
         int total = firstPage == null ? 0 : firstPage.getTotal();
         int dimension = taskRequest.getDimension() == null ? 0 : taskRequest.getDimension();
-        if (total > settings.maxRecords) {
-            throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords));
-        }
+        validateResultLimit(total, dimension, settings);
 
         SearchSnapshotEntity entity = new SearchSnapshotEntity();
         entity.setCreator(user.getUserId());
@@ -233,6 +231,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         SearchSnapshotQuotaDTO dto = new SearchSnapshotQuotaDTO();
         dto.setEnabled(settings.enabled);
         dto.setMaxRecords(settings.maxRecords);
+        dto.setMaxPeople(settings.maxPeople);
         dto.setMaxFileSizeBytes(settings.maxFileSizeBytes);
         dto.setTotalSizeBytes(settings.totalSizeBytes);
         dto.setUsedSizeBytes(getStorageUsedBytes());
@@ -273,9 +272,8 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
             request.setPage(1);
             request.setSize(CHUNK_SIZE);
             int total = firstPage == null ? 0 : firstPage.getTotal();
-            if (total > settings.maxRecords) {
-                throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords));
-            }
+            int dimension = request.getDimension() == null ? 0 : request.getDimension();
+            validateResultLimit(total, dimension, settings);
 
             List<Map<String, String>> columns = firstPage == null || firstPage.getColumns() == null
                     ? Collections.emptyList() : firstPage.getColumns();
@@ -494,6 +492,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         SnapshotSettings settings = new SnapshotSettings();
         settings.enabled = "Y".equalsIgnoreCase(configValue("search.snapshot.enabled", "Y"));
         settings.maxRecords = (int) configLong("search.snapshot.max.records", 10000L, 1L, Integer.MAX_VALUE);
+        settings.maxPeople = (int) configLong("search.snapshot.max.people", 10000L, 1L, Integer.MAX_VALUE);
         long maxFileSizeMb = configLong("search.snapshot.max.file.size.mb", 500L, 1L, 102400L);
         long totalSizeGb = configLong("search.snapshot.max.total.size.gb", 20L, 1L, 102400L);
         settings.maxFileSizeBytes = maxFileSizeMb * 1024L * 1024L;
@@ -519,9 +518,26 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
         }
     }
 
+    private void validateResultLimit(int total, int dimension, SnapshotSettings settings) {
+        if (dimension == 1) {
+            if (total > settings.maxPeople) {
+                throw new BizException(maxPeopleExceededMessage(total, settings.maxPeople));
+            }
+            return;
+        }
+        if (total > settings.maxRecords) {
+            throw new BizException(maxRecordsExceededMessage(total, settings.maxRecords));
+        }
+    }
+
     private String maxRecordsExceededMessage(int total, int maxRecords) {
-        return "当前检索结果共 " + total + " 条，超过单次最大允许保存数量 "
-                + maxRecords + " 条，请调整检索条件后重试";
+        return "当前检索结果共 " + total + " 人次，超过单次最大允许保存人次 "
+                + maxRecords + " 人次，请调整检索条件后重试";
+    }
+
+    private String maxPeopleExceededMessage(int total, int maxPeople) {
+        return "当前检索结果共 " + total + " 人，超过单次最大允许保存人数 "
+                + maxPeople + " 人，请调整检索条件后重试";
     }
 
     private String toPublicErrorMessage(Exception e) {
@@ -581,6 +597,7 @@ public class SearchSnapshotServiceImpl implements SearchSnapshotService {
     private static class SnapshotSettings {
         private boolean enabled;
         private int maxRecords;
+        private int maxPeople;
         private long maxFileSizeBytes;
         private long totalSizeBytes;
         private int maxUserSnapshots;
