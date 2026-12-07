@@ -57,26 +57,33 @@ public class AsyncTaskScheduledService {
      */
     @Scheduled(cron = "0 0 2 * * ?")
     private void logClearTask() {
+        log.info("开始执行清理日志定时任务: {}", LocalDateTime.now());
+
         try {
-            //清理日志
-            log.info("开始执行清理日志定时任务" + LocalDateTime.now());
-
             String loginLogSwitch = SysConfigCache.getConfigValue(SysConstant.LOG_CLEAR_ENABLE);
-            if ("Y".equalsIgnoreCase(loginLogSwitch)) {
-                String loginLogTime = SysConfigCache.getConfigValue(SysConstant.LOG_SAVE_TIME);
-                int saveDays = StrUtil.isNotBlank(loginLogTime) ? Integer.valueOf(loginLogTime) : 30;
-                Date date = DateUtils.addDateDays(new Date(), saveDays * (-1));
-                //清除操作日志
-                logLoginService.clearLog(date);
-
-                //清除操作日志
-                sysLogOperationService.clearLog(date);
+            if (!"Y".equalsIgnoreCase(loginLogSwitch)) {
+                return;
             }
 
+            String loginLogTime = SysConfigCache.getConfigValue(SysConstant.LOG_SAVE_TIME);
+            int saveDays = StrUtil.isNotBlank(loginLogTime) ? Integer.valueOf(loginLogTime) : 30;
+            Date expireBefore = DateUtils.addDateDays(new Date(), -saveDays);
 
+            // 两类日志独立清理，避免一张表异常影响另一张表。
+            try {
+                logLoginService.clearLog(expireBefore);
+            } catch (Exception e) {
+                log.error("清理登录日志失败", e);
+            }
+
+            try {
+                sysLogOperationService.clearLog(expireBefore);
+            } catch (Exception e) {
+                log.error("清理操作日志失败", e);
+            }
         } catch (Throwable e) {
-            //保证定时任务不会因为异常退出
-            log.error("清除日志定时任务失败", e);
+            // 配置读取或任务初始化失败时，记录异常，避免影响后续定时调度。
+            log.error("执行日志清理定时任务失败", e);
         }
     }
 
