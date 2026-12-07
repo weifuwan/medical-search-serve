@@ -156,8 +156,8 @@ fc-list | head
 安装完成后，使用 headless 模式启动：
 
 ```bash
-java -Djava.awt.headless=true -XX:+UseG1GC -Xms512m -Xmx4g \\
-  -jar medical-search-admin.jar \\
+java -Djava.awt.headless=true -XX:+UseG1GC -Xms512m -Xmx4g \
+  -jar medical-search-admin.jar \
   --server.port=8082 --spring.profiles.active=prod
 ```
 
@@ -172,15 +172,15 @@ docker build -t medical-search-runtime:17-fonts -f deploy/backend/Dockerfile .
 然后使用该镜像启动后端。JAR、配置、日志和附件仍通过 volume 挂载：
 
 ```bash
-docker run --name ms-api \\
-  -d -p 8082:8082 \\
-  --restart=always \\
-  -v /home/jykj/ms-api/medical-search-admin.jar:/usr/local/medical-search-admin.jar:ro \\
-  -v /home/jykj/ms-api/config:/usr/local/config \\
-  -v /home/jykj/ms-api/logs:/usr/local/logs \\
-  -v /data/ms/attach:/data/ms/attach \\
-  -e TZ="Asia/Shanghai" \\
-  medical-search-runtime:17-fonts \\
+docker run --name ms-api \
+  -d -p 8082:8082 \
+  --restart=always \
+  -v /home/jykj/ms-api/medical-search-admin.jar:/usr/local/medical-search-admin.jar:ro \
+  -v /home/jykj/ms-api/config:/usr/local/config \
+  -v /home/jykj/ms-api/logs:/usr/local/logs \
+  -v /data/ms/attach:/data/ms/attach \
+  -e TZ="Asia/Shanghai" \
+  medical-search-runtime:17-fonts \
   --server.port=8082 --spring.profiles.active=prod
 ```
 
