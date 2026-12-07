@@ -130,6 +130,68 @@ java:8u111 \
 sh -c "java -XX:+UseG1GC -Xms512m -Xmx4g -jar /usr/local/medical-search-admin.jar --server.port=8082 --spring.profiles.active=cdbytest"
 ```
 
+## 三、后端运行环境（JDK 17）
+
+当前后端使用 JDK 17。检索结果快照通过 Apache POI 的 `SXSSFWorkbook` 流式生成 Excel。即使业务代码使用固定列宽，POI 在创建 SXSSF 工作表时仍会初始化 AWT 字体度量，因此 Linux 运行环境必须提供 `fontconfig` 和至少一种可用字体。
+
+### 方案 A：直接在 Linux 主机运行 JAR
+
+Ubuntu / Debian：
+
+```bash
+sudo apt-get update
+sudo apt-get install -y fontconfig fonts-dejavu-core
+fc-cache -f
+fc-list | head
+```
+
+CentOS / RHEL：
+
+```bash
+sudo yum install -y fontconfig dejavu-sans-fonts
+fc-cache -f
+fc-list | head
+```
+
+安装完成后，使用 headless 模式启动：
+
+```bash
+java -Djava.awt.headless=true -XX:+UseG1GC -Xms512m -Xmx4g \\
+  -jar medical-search-admin.jar \\
+  --server.port=8082 --spring.profiles.active=prod
+```
+
+### 方案 B：使用包含字体依赖的 JDK 17 Docker 镜像（推荐）
+
+在仓库根目录执行：
+
+```bash
+docker build -t medical-search-runtime:17-fonts -f deploy/backend/Dockerfile .
+```
+
+然后使用该镜像启动后端。JAR、配置、日志和附件仍通过 volume 挂载：
+
+```bash
+docker run --name ms-api \\
+  -d -p 8082:8082 \\
+  --restart=always \\
+  -v /home/jykj/ms-api/medical-search-admin.jar:/usr/local/medical-search-admin.jar:ro \\
+  -v /home/jykj/ms-api/config:/usr/local/config \\
+  -v /home/jykj/ms-api/logs:/usr/local/logs \\
+  -v /data/ms/attach:/data/ms/attach \\
+  -e TZ="Asia/Shanghai" \\
+  medical-search-runtime:17-fonts \\
+  --server.port=8082 --spring.profiles.active=prod
+```
+
+验证运行环境：
+
+```bash
+docker exec ms-api sh -lc 'fc-list | head'
+```
+
+> 不要只添加 `-Djava.awt.headless=true`：headless 模式不会替代 Linux 的 fontconfig 和字体文件。缺少系统字体依赖时，SXSSFWorkbook 仍可能在创建工作表时抛出 `Fontconfig head is null`。
+
 ## 四、部署前端
 
 ```linux
