@@ -4,9 +4,9 @@
 <mapper namespace="com.jiayuan.modules.log.dao.SysLogOperationDao">
 
     <!--操作日志清理-->
-    <select id="clearLog">
+    <delete id="clearLog">
         DELETE
         FROM sys_log_operation
         WHERE create_date <![CDATA[ <= ]]> #{date}
-    </select>
+    </delete>
 </mapper>
