@@ -2,9 +2,6 @@ package com.jiayuan.modules.template.service.impl;
 
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.lang.Assert;
-import com.jiayuan.common.utils.Result;
-import com.jiayuan.modules.template.dto.TableFieldCodePair;
-import org.apache.commons.lang3.tuple.Pair;
 import cn.hutool.extra.spring.SpringUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -25,6 +22,7 @@ import com.jiayuan.modules.searchv2.cache.TableFieldUpdateEvent;
 import com.jiayuan.modules.template.dao.TableFieldDao;
 import com.jiayuan.modules.template.dto.FieldDTO;
 import com.jiayuan.modules.template.dto.TableDTO;
+import com.jiayuan.modules.template.dto.TableFieldCodePair;
 import com.jiayuan.modules.template.dto.TableFieldDTO;
 import com.jiayuan.modules.template.entity.TableFieldEntity;
 import com.jiayuan.modules.template.service.TableFieldService;
@@ -35,13 +33,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
- * 字段
- *
- * @author lijiankui
- * @since 1.0.0 2022-11-09
+ * 字段 Service。
  */
 @Service
 @RequiredArgsConstructor
@@ -49,7 +48,6 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
 
     @Autowired
     private ApplicationEventPublisher eventPublisher;
-
 
     @Override
     public QueryWrapper<TableFieldEntity> getWrapper(Map<String, Object> params) {
@@ -59,7 +57,6 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
         QueryWrapper<TableFieldEntity> wrapper = new QueryWrapper<>();
         wrapper.eq(StringUtils.isNotBlank(id), "id", id);
         wrapper.eq(StringUtils.isNotBlank(tableId), "table_id", tableId);
-
         return wrapper;
     }
 
@@ -73,10 +70,7 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
                 .like(StringUtils.isNotBlank(fieldName), TableFieldEntity::getFieldName, fieldName)
                 .eq(TableFieldEntity::getIsDeleted, BooleanEnum.FALSE.getCode())
                 .orderByAsc(TableFieldEntity::getFieldName));
-
-        List<TableFieldDTO> dtoList = ConvertUtils.sourceToTarget(fieldList, TableFieldDTO.class);
-
-        return dtoList;
+        return ConvertUtils.sourceToTarget(fieldList, TableFieldDTO.class);
     }
 
     @Override
@@ -91,7 +85,6 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
 
     @Override
     public void saveTableField(TableFieldDTO dto) {
-        //效验数据
         ValidatorUtils.validateEntity(dto, AddGroup.class, DefaultGroup.class);
         dto.setFieldType(FieldUseType.OTHER.getCode());
         Map<String, Object> tableMap = getSearchComponent().getIndexMapping();
@@ -105,14 +98,12 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
             } else {
                 dto.setIsEffective(false);
             }
-
         }
         this.save(dto);
     }
 
     @Override
     public void updateTableField(TableFieldDTO dto) {
-        //效验数据
         ValidatorUtils.validateEntity(dto, UpdateGroup.class, DefaultGroup.class);
         TableFieldDTO fieldDTO = get(dto.getId());
         Assert.notNull(fieldDTO, "修改字段不存在");
@@ -132,7 +123,6 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
         this.baseDao.delete(wrapper);
     }
 
-
     @Override
     public List<TableFieldEntity> findList() {
         List<TableFieldEntity> list = new ArrayList<>(16);
@@ -149,8 +139,12 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
                 break;
             }
         }
-
         return list;
+    }
+
+    @Override
+    public long countVisibleEffectiveFields() {
+        return baseDao.countVisibleEffectiveFields();
     }
 
     @Override
@@ -173,20 +167,10 @@ public class TableFieldServiceImpl extends CrudServiceImpl<TableFieldDao, TableF
         return this.baseDao.getShowFieldsByTableId(tableId);
     }
 
-    /**
-     * 获取tableService
-     *
-     * @return
-     */
     private TableService getTableService() {
         return SpringUtil.getBean(TableService.class);
     }
 
-    /**
-     * 获取检索组件
-     *
-     * @return
-     */
     private SearchComponent getSearchComponent() {
         return SpringUtil.getBean(SearchComponent.class);
     }

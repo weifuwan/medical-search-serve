@@ -16,6 +16,15 @@
         <result property="updateDate" column="update_date"/>
         <result property="remark" column="remark"/>
     </resultMap>
+
+    <select id="countVisibleEffectiveFields" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM cbdses_table_field
+        WHERE is_effective = 1
+          AND is_show = 1
+          AND is_deleted = 0
+    </select>
+
     <update id="switchShowStatus">
         update cbdses_table_field
         set is_show = #{isShow}
