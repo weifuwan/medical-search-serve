@@ -7,6 +7,6 @@
     <delete id="clearLog">
         DELETE
         FROM log_login
-        WHERE loginTime <![CDATA[ <= ]]> #{date}
+        WHERE LOGIN_TIME <![CDATA[ <= ]]> #{date}
     </delete>
 </mapper>
