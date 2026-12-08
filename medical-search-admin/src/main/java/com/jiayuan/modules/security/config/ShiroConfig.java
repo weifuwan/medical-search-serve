@@ -82,13 +82,14 @@ public class ShiroConfig {
         filterMap.put(BizConstant.RESOURCE_PREFIX + "/**", "anon");
         filterMap.put("/", "anon");
 
-        // Patient APIs use a shared API token and do not require a logged-in user.
+        // Patient APIs use the shared API token and do not require a logged-in user.
         // Shiro sees paths without the servlet context path (/medical-search-admin).
         filterMap.put("/patient/count", "patientApiToken");
         filterMap.put("/patient/list", "patientApiToken");
 
-        // Table metadata supports both the logged-in UI and external API-token clients.
+        // These APIs accept either the shared API token or the existing OAuth2 user token.
         filterMap.put("/table/getTableInfo", "oauth2OrPatientApiToken");
+        filterMap.put("/research/statistics/**", "oauth2OrPatientApiToken");
 
         // All other protected APIs keep the existing user-token authentication.
         filterMap.put("/**", "oauth2");
