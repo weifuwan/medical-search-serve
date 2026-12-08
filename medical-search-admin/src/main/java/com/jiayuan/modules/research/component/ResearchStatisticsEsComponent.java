@@ -45,6 +45,7 @@ public class ResearchStatisticsEsComponent {
     private static final String PATIENT_ID_FIELD = "empi_id.keyword";
     private static final String VISIT_NO_FIELD = "visit_no.keyword";
     private static final String LAST_UPDATE_TIME_FIELD = "last_update_time";
+    private static final String VISIT_DATE_FIELD = "visit_date";
     private static final String DISTINCT_AGGREGATION = "distinct_values";
     private static final int COMPOSITE_PAGE_SIZE = 1000;
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
@@ -70,18 +71,18 @@ public class ResearchStatisticsEsComponent {
     public long totalCases(ResearchStatisticsRequest request) {
         BoolQueryBuilder query = QueryBuilders.boolQuery()
                 .filter(QueryBuilders.existsQuery("visit_no"));
-        addDateRange(query, "visit_date", request);
+        addDateRange(query, VISIT_DATE_FIELD, request);
         return countDistinct(VISIT_INDEX, VISIT_NO_FIELD, query);
     }
 
     /**
-     * 获取就诊主索引中的最新更新时间。
+     * 获取就诊主索引中的最近就诊日期。
      */
     public String lastUpdateTime() {
         SearchResponse response = search(
                 VISIT_INDEX,
                 QueryBuilders.matchAllQuery(),
-                AggregationBuilders.max("latest_update").field(LAST_UPDATE_TIME_FIELD)
+                AggregationBuilders.max("latest_update").field(VISIT_DATE_FIELD)
         );
 
         Aggregation aggregation = response.getAggregations().get("latest_update");
