@@ -4,7 +4,8 @@
 
 - Controller：`ResearchStatisticsController`
 - Base path：`/medical-search-admin/research/statistics`
-- 认证：沿用应用现有 OAuth2 用户认证。
+- 认证：支持 OAuth2 用户 Token，或复用应用现有固定 API Token。
+- 固定 API Token 从配置项 `medical-search.patient-api.token` 读取，请求通过 `X-API-Token` Header 传递；不单独生成科研统计 Token，也不设置有效期。
 - 患者和就诊数据读取 Elasticsearch 的 `patient`、`ms_visit_record` 索引；字段数量读取业务字段元数据表。
 - 只返回统计值，不返回患者明细或个人标识。
 
@@ -18,6 +19,19 @@
 | GET | `/last-update-time` | String | `ms_visit_record` |
 
 所有接口均使用项目统一的 `Result` 响应包装。
+
+## 认证方式
+
+使用固定 API Token 时，在请求 Header 中传入 `X-API-Token`：
+
+```bash
+curl -G "http://127.0.0.1:8080/medical-search-admin/research/statistics/total-patients" \
+  -H "X-API-Token: ${MEDICAL_SEARCH_PATIENT_API_TOKEN}" \
+  --data-urlencode "startDate=2026-12-01" \
+  --data-urlencode "endDate=2026-12-08"
+```
+
+也可以继续使用现有 OAuth2 用户 Token（Header：`token`）。固定 API Token 与患者接口共用同一配置，不需要单独维护第二个 Token。
 
 ## 日期参数
 
