@@ -16,7 +16,7 @@
 | GET | `/total-patients` | Long | `patient` |
 | GET | `/total-cases` | Long | `ms_visit_record` |
 | GET | `/total-fields` | Long | `cbdses_table_field` |
-| GET | `/last-update-time` | String | `ms_visit_record` |
+| GET | `/last-update-time` | String | `ms_visit_record.visit_date` 最大值 |
 
 所有接口均使用项目统一的 `Result` 响应包装。
 
@@ -70,9 +70,10 @@ curl -G "http://127.0.0.1:8080/medical-search-admin/research/statistics/total-pa
 - 只统计 `is_effective = 1`、`is_show = 1` 且 `is_deleted = 0` 的字段。
 - 使用数据库 COUNT 查询，不加载全部字段记录。
 
-### 最近数据更新时间
+### 最近数据时间
 
 - 数据源：Elasticsearch 索引 `ms_visit_record`。
-- 取 `last_update_time` 的最大值。
+- 取 `visit_date` 的最大值。
 - 返回格式：`yyyy-MM-dd HH:mm:ss`，按 `Asia/Shanghai` 格式化。
-- 索引暂无更新时间时返回 null。
+- 该值表示索引中最新的就诊日期，不代表数据实际入库或修改时间。
+- 索引暂无有效就诊日期时返回 null。
