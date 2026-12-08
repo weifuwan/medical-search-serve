@@ -42,7 +42,7 @@ public class ResearchStatisticsController {
     }
 
     @GetMapping("last-update-time")
-    @ApiOperation("最近数据更新时间")
+    @ApiOperation("最近就诊日期，按 visit_date 最大值")
     public Result<String> lastUpdateTime() {
         return Result.ok(researchStatisticsService.lastUpdateTime());
     }
