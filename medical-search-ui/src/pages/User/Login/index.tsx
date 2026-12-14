@@ -76,7 +76,7 @@ const Login: React.FC = () => {
       const hashParams = new URLSearchParams(
         hashQueryIndex >= 0 ? url.hash.slice(hashQueryIndex + 1) : '',
       );
-      const keys = ['loginId', 'timestamp', 'nonce', 'targetSystem', 'signature'];
+      const keys = ['loginId', 'timestamp', 'signature'];
       const hasSignedParams = keys.some((key) => hashParams.has(key) || url.searchParams.has(key));
 
       if (hasSignedParams) {
@@ -84,8 +84,6 @@ const Login: React.FC = () => {
         const loginId = readParam('loginId')?.trim() ?? '';
         const timestampText = readParam('timestamp') ?? '';
         const timestamp = Number(timestampText);
-        const nonce = readParam('nonce') ?? '';
-        const targetSystem = readParam('targetSystem') ?? '';
         const signature = readParam('signature') ?? '';
 
         // 签名参数只用于本次兑换，立即从地址栏移除，避免留在浏览器历史中。
@@ -104,8 +102,7 @@ const Login: React.FC = () => {
           `${url.pathname}${url.search}${url.hash}`,
         );
 
-        if (!loginId || !Number.isSafeInteger(timestamp) || timestamp <= 0 ||
-            !nonce || !targetSystem || !signature) {
+        if (!loginId || !Number.isSafeInteger(timestamp) || timestamp <= 0 || !signature) {
           setLoginError('单点登录参数无效，请从科研数据中心重新进入');
           return;
         }
@@ -114,8 +111,6 @@ const Login: React.FC = () => {
           const { code, data, msg } = await ssoLoginByLoginId({
             loginId,
             timestamp,
-            nonce,
-            targetSystem,
             signature,
           });
           if (code === 0 && data?.token) {

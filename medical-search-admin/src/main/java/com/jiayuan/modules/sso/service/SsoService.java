@@ -20,6 +20,9 @@ public interface SsoService {
      */
     SsoUserDTO ssoTokenValidate(String singleToken);
 
+    /** 校验业务系统传入的短时登录签名。 */
+    void validateBusinessLogin(String loginId, Long timestamp, String signature);
+
     /**
      * 单点登录注册接口
      *

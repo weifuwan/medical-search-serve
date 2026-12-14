@@ -14,11 +14,17 @@ import com.jiayuan.modules.sso.service.SsoService;
 import com.jiayuan.modules.sys.entity.SysUserEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * @Title: com.jiayuan.modules.sso.service.impl
@@ -35,6 +41,10 @@ public class SsoServiceImpl implements SsoService {
 
     private final SsoConfig ssoConfig;
 
+    @Value("${medical-search.sso.shared-secret:}")
+    private String businessSsoSecret;
+
+    private static final long BUSINESS_SSO_VALIDITY_MILLIS = 60_000L;
 
     @Override
     public SsoUserDTO ssoTokenValidate(String singleToken) {
@@ -70,6 +80,50 @@ public class SsoServiceImpl implements SsoService {
         return ssoUserDTO;
     }
 
+
+    @Override
+    public void validateBusinessLogin(String loginId, Long timestamp, String signature) {
+        String account = loginId == null ? "" : loginId.trim();
+        String signedValue = signature == null ? "" : signature.trim().toLowerCase(Locale.ROOT);
+        if (account.isEmpty() || account.length() > 128 || timestamp == null
+                || !signedValue.matches("[0-9a-f]{64}")) {
+            throw new BizException("单点登录请求无效");
+        }
+
+        String secret = businessSsoSecret == null ? "" : businessSsoSecret.trim();
+        if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new BizException("业务系统单点登录密钥未配置");
+        }
+
+        long now = System.currentTimeMillis();
+        if (timestamp < now - BUSINESS_SSO_VALIDITY_MILLIS
+                || timestamp > now + BUSINESS_SSO_VALIDITY_MILLIS) {
+            throw new BizException("单点登录请求已过期");
+        }
+
+        String expected = signBusinessLogin(secret, account, timestamp);
+        if (!MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.US_ASCII),
+                signedValue.getBytes(StandardCharsets.US_ASCII))) {
+            throw new BizException("单点登录签名验证失败");
+        }
+    }
+
+    private static String signBusinessLogin(String secret, String loginId, long timestamp) {
+        String content = loginId + "\n" + timestamp;
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] digest = mac.doFinal(content.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                hex.append(String.format("%02x", value & 0xff));
+            }
+            return hex.toString();
+        } catch (Exception ex) {
+            throw new BizException("单点登录签名验证失败");
+        }
+    }
 
     @Async("taskExecutorSync")
     @Override

@@ -36,8 +36,6 @@ export async function checkToken(body: URLSearchParams, options?: { [key: string
 export interface SsoLoginParams {
   loginId: string;
   timestamp: number;
-  nonce: string;
-  targetSystem: string;
   signature: string;
 }
 

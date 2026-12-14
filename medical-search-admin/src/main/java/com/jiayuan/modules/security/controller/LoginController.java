@@ -22,7 +22,6 @@ import com.jiayuan.modules.security.service.SysUserTokenService;
 import com.jiayuan.modules.security.user.SecurityUser;
 import com.jiayuan.modules.security.user.UserDetail;
 import com.jiayuan.modules.sso.service.SsoService;
-import com.jiayuan.modules.sso.service.SsoIntegrationService;
 import com.jiayuan.modules.sys.dto.SysUserDTO;
 import com.jiayuan.modules.sys.entity.HospitalConfigEntity;
 import com.jiayuan.modules.sys.service.SysParamsService;
@@ -62,7 +61,6 @@ public class LoginController {
     private final CaptchaService captchaService;
     private final LogLoginService logLoginService;
     private final SsoService ssoService;
-    private final SsoIntegrationService ssoIntegrationService;
     private final CustomConfig customConfig;
     private final SysParamsService sysParamsService;
 
@@ -157,13 +155,12 @@ public class LoginController {
     }
 
     /**
-     * 科研数据中心等可信业务系统使用统一 login_id 发起的单点登录。
-     * 请求签名在服务端验证，浏览器不接触共享密钥。
+     * 科研数据中心通过统一 login_id 发起的单点登录。
      */
     @PostMapping(value = "/sso/login")
     @ApiOperation(value = "业务系统单点登录")
     public Result ssoLoginByLoginId(@RequestBody @Valid SsoLoginDTO request) {
-        ssoIntegrationService.verify(request);
+        ssoService.validateBusinessLogin(request.getLoginId(), request.getTimestamp(), request.getSignature());
         SysUserDTO user = sysUserService.getByUsername(request.getLoginId().trim());
         return sysUserTokenService.createToken(user.getUserId());
     }

@@ -18,10 +18,8 @@ medical-search:
     token: ${MEDICAL_SEARCH_PATIENT_API_TOKEN:}
     keyword-config-user-id: ${MEDICAL_SEARCH_PATIENT_API_KEYWORD_CONFIG_USER_ID:0}
   sso:
-    integration:
-      # 与 RDR 配置相同的至少 32 字节随机密钥；禁止写入仓库。
-      secret: ${CLINICAL_SEARCH_SSO_SHARED_SECRET:}
-      validity-seconds: ${CLINICAL_SEARCH_SSO_VALIDITY_SECONDS:60}
+    # 与 RDR 配置相同的随机密钥，仅由后端读取。
+    shared-secret: ${CLINICAL_SEARCH_SSO_SHARED_SECRET:}
 
 knife4j:
   enable: true
