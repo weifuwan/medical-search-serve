@@ -15,12 +15,14 @@ import com.jiayuan.modules.log.entity.LogLoginEntity;
 import com.jiayuan.modules.log.service.LogLoginService;
 import com.jiayuan.modules.security.dto.LoginDTO;
 import com.jiayuan.modules.security.dto.SsoUserDTO;
+import com.jiayuan.modules.security.dto.SsoLoginDTO;
 import com.jiayuan.modules.security.password.PasswordUtils;
 import com.jiayuan.modules.security.service.CaptchaService;
 import com.jiayuan.modules.security.service.SysUserTokenService;
 import com.jiayuan.modules.security.user.SecurityUser;
 import com.jiayuan.modules.security.user.UserDetail;
 import com.jiayuan.modules.sso.service.SsoService;
+import com.jiayuan.modules.sso.service.SsoIntegrationService;
 import com.jiayuan.modules.sys.dto.SysUserDTO;
 import com.jiayuan.modules.sys.entity.HospitalConfigEntity;
 import com.jiayuan.modules.sys.service.SysParamsService;
@@ -32,6 +34,8 @@ import io.swagger.annotations.ApiOperation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
+
+import javax.validation.Valid;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -58,6 +62,7 @@ public class LoginController {
     private final CaptchaService captchaService;
     private final LogLoginService logLoginService;
     private final SsoService ssoService;
+    private final SsoIntegrationService ssoIntegrationService;
     private final CustomConfig customConfig;
     private final SysParamsService sysParamsService;
 
@@ -148,6 +153,18 @@ public class LoginController {
         if (Objects.isNull(user)) {
             throw new BizException("大数据搜索引擎种没有查询到系统用户 " + userId);
         }
+        return sysUserTokenService.createToken(user.getUserId());
+    }
+
+    /**
+     * 科研数据中心等可信业务系统使用统一 login_id 发起的单点登录。
+     * 请求签名在服务端验证，浏览器不接触共享密钥。
+     */
+    @PostMapping(value = "/sso/login")
+    @ApiOperation(value = "业务系统单点登录")
+    public Result ssoLoginByLoginId(@RequestBody @Valid SsoLoginDTO request) {
+        ssoIntegrationService.verify(request);
+        SysUserDTO user = sysUserService.getByUsername(request.getLoginId().trim());
         return sysUserTokenService.createToken(user.getUserId());
     }
 

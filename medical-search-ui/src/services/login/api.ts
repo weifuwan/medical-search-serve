@@ -32,6 +32,27 @@ export async function checkToken(body: URLSearchParams, options?: { [key: string
     });
   }
 
+/** 业务系统 SSO 登录参数；loginId 与本系统 sys_user.login_id 对应。 */
+export interface SsoLoginParams {
+  loginId: string;
+  timestamp: number;
+  nonce: string;
+  targetSystem: string;
+  signature: string;
+}
+
+/** 业务系统 SSO 登录 POST /medical-search-admin/sso/login */
+export async function ssoLoginByLoginId(body: SsoLoginParams, options?: { [key: string]: any }) {
+  return request<API.RequestResult>('/medical-search-admin/sso/login', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    data: body,
+    ...(options || {}),
+  });
+}
+
 /** 登录接口 POST /api/login/account */
 export async function login(body: LOGINAPI.LoginParams, options?: { [key: string]: any }) {
   return request<API.RequestResult>('/medical-search-admin/login', {

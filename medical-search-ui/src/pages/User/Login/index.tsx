@@ -1,4 +1,4 @@
-import { checkToken, getLoginBranding, login } from '@/services/login/api';
+import { checkToken, getLoginBranding, login, ssoLoginByLoginId } from '@/services/login/api';
 import { getLocalVal, getToken, setLocalVal, setSessionVal, setToken } from '@/utils';
 import {
   EyeInvisibleOutlined,
@@ -47,28 +47,97 @@ const Login: React.FC = () => {
         // The login form remains available when branding cannot be loaded.
       });
 
-    const checkSingleToken = async () => {
+    const loginFromSso = async () => {
+      setSessionVal('isOverdue', false);
+
+      // 保留统一门户 singleToken 登录；没有 singleToken 时再检查 RDR 的签名登录参数。
       const singleToken = new URLSearchParams(window.location.search).get('singleToken');
-      if (!singleToken) return;
-      try {
-        const params = new URLSearchParams();
-        params.append('singleToken', singleToken);
-        const { code, data } = await checkToken(params);
-        if (code === 0 && data?.token) {
-          setToken(data.token);
-          setLocalVal('autoLogin', false);
-          history.push(jumpPath);
+      if (singleToken) {
+        try {
+          const params = new URLSearchParams();
+          params.append('singleToken', singleToken);
+          const { code, data } = await checkToken(params);
+          if (code === 0 && data?.token) {
+            setSessionVal('searchVal', '');
+            setToken(data.token);
+            setLocalVal('autoLogin', false);
+            history.push(jumpPath);
+            return;
+          }
+        } catch {
+          // 统一使用提示，不向页面暴露门户令牌校验细节。
         }
-      } catch {
-        message.error('单点登录失败，请使用账号密码登录');
+        setLoginError('单点登录失败，请从统一门户重新进入');
+        return;
+      }
+
+      const url = new URL(window.location.href);
+      const hashQueryIndex = url.hash.indexOf('?');
+      const hashParams = new URLSearchParams(
+        hashQueryIndex >= 0 ? url.hash.slice(hashQueryIndex + 1) : '',
+      );
+      const keys = ['loginId', 'timestamp', 'nonce', 'targetSystem', 'signature'];
+      const hasSignedParams = keys.some((key) => hashParams.has(key) || url.searchParams.has(key));
+
+      if (hasSignedParams) {
+        const readParam = (key: string) => hashParams.get(key) ?? url.searchParams.get(key);
+        const loginId = readParam('loginId')?.trim() ?? '';
+        const timestampText = readParam('timestamp') ?? '';
+        const timestamp = Number(timestampText);
+        const nonce = readParam('nonce') ?? '';
+        const targetSystem = readParam('targetSystem') ?? '';
+        const signature = readParam('signature') ?? '';
+
+        // 签名参数只用于本次兑换，立即从地址栏移除，避免留在浏览器历史中。
+        keys.forEach((key) => {
+          hashParams.delete(key);
+          url.searchParams.delete(key);
+        });
+        if (hashQueryIndex >= 0) {
+          const route = url.hash.slice(0, hashQueryIndex);
+          const remaining = hashParams.toString();
+          url.hash = remaining ? `${route}?${remaining}` : route;
+        }
+        window.history.replaceState(
+          window.history.state,
+          '',
+          `${url.pathname}${url.search}${url.hash}`,
+        );
+
+        if (!loginId || !Number.isSafeInteger(timestamp) || timestamp <= 0 ||
+            !nonce || !targetSystem || !signature) {
+          setLoginError('单点登录参数无效，请从科研数据中心重新进入');
+          return;
+        }
+
+        try {
+          const { code, data, msg } = await ssoLoginByLoginId({
+            loginId,
+            timestamp,
+            nonce,
+            targetSystem,
+            signature,
+          });
+          if (code === 0 && data?.token) {
+            setSessionVal('searchVal', '');
+            setToken(data.token);
+            setLocalVal('autoLogin', false);
+            history.push(jumpPath);
+            return;
+          }
+          setLoginError(msg || '单点登录失败，请从科研数据中心重新进入');
+        } catch {
+          setLoginError('单点登录失败，请从科研数据中心重新进入');
+        }
+        return;
+      }
+
+      if (getLocalVal('autoLogin') && getToken()) {
+        history.push(jumpPath);
       }
     };
 
-    checkSingleToken();
-    setSessionVal('isOverdue', false);
-    if (getLocalVal('autoLogin') && getToken()) {
-      history.push(jumpPath);
-    }
+    void loginFromSso();
 
     return () => {
       mounted = false;

@@ -73,6 +73,7 @@ public class ShiroConfig {
         filterMap.put("/login", "anon");
         filterMap.put("/login/branding", "anon");
         filterMap.put("/sso", "anon");
+        filterMap.put("/sso/login", "anon");
         filterMap.put("/swagger/**", "anon");
         filterMap.put("/v2/api-docs", "anon");
         filterMap.put("/doc.html", "anon");

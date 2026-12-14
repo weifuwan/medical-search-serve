@@ -50,6 +50,19 @@ public class RedisCache {
         set(key, value, DEFAULT_EXPIRE);
     }
 
+    /**
+     * 原子写入一次性标记，仅在 key 不存在时成功。
+     *
+     * @param key    缓存键
+     * @param value  缓存值
+     * @param expire 过期时长，单位：秒
+     * @return 是否首次写入成功
+     */
+    public boolean setIfAbsent(String key, Object value, long expire) {
+        Boolean created = redisTemplate.opsForValue().setIfAbsent(key, value, expire, TimeUnit.SECONDS);
+        return Boolean.TRUE.equals(created);
+    }
+
     public Object get(String key, long expire) {
         Object value = redisTemplate.opsForValue().get(key);
         if (expire != NOT_EXPIRE) {
