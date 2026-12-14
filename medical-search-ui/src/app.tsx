@@ -93,9 +93,10 @@ export async function getInitialState(): Promise<{
     return '';
   };
 
-  const currentUser = await fetchUserInfo();
-  // 如果不是登录页面，执行
-  if (window.location.pathname !== loginPath && currentUser) {
+  const isLoginPage = window.location.pathname === loginPath;
+  // 登录页需要保留 URL 中的 SSO 参数，不能提前查询当前用户并重定向。
+  const currentUser = isLoginPage ? undefined : await fetchUserInfo();
+  if (!isLoginPage && currentUser) {
     const permissionList = await fetchPermission();
     const logoUrl = await getLogoUrl();
     const loginName = await getLogoName();
