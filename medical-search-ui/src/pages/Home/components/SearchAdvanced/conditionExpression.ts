@@ -211,7 +211,7 @@ export const expressionToRows = (expression: string, fields: ExpressionField[]):
   const append = (node: ExpressionNode, path: number[], isRoot = false): { start: number; end: number } => {
     if (node.type === 'condition') {
       const match = node.field.match(/^\\[([^\\].]+)\\.([^\\]]+)\\]$/);
-      const field = fields.find(item => item.tableName === match?.[1] && item.fieldName === match?.[2]);
+      const field = fields.find(item => (item.tableTitle === match?.[1] || item.tableName === match?.[1]) && item.fieldName === match?.[2]);
       if (!field || field.key == null) {
         throw new Error('字段「' + match?.[1] + '.' + match?.[2] + '」不在当前可选字段列表中，请先检查字段权限或分类');
       }
