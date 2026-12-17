@@ -26,12 +26,11 @@ interface SearchHighLevelProps {
     handleFinish: (val: string) => void;
 }
 
-// 重新格式化 tree
-const generateTree = (treeNodes: DataNode[] = [], checkedKeys: string[] = []): DataNode[] =>
+// 重新格式化 tree。已选字段仍允许取消勾选或重新操作，不通过 disabled 限制交互。
+const generateTree = (treeNodes: DataNode[] = []): DataNode[] =>
     treeNodes.map(({ children, ...props }) => ({
         ...props,
-        disabled: checkedKeys.includes(props.key as string),
-        children: generateTree(children, checkedKeys),
+        children: generateTree(children),
     }))
 
 const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
@@ -336,7 +335,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
                                         height={312}
                                         defaultExpandAll
                                         checkedKeys={checkedKeys}
-                                        treeData={generateTree(treeData, targetKeys)}
+                                        treeData={generateTree(treeData)}
                                         onCheck={(_, { node: { key, checked } }) => {
                                             const fatherList = treeData.filter(item => key === item.key)
                                             const isCheck = !checked
