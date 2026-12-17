@@ -6,6 +6,7 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.jiayuan.common.exception.BizException;
 import com.jiayuan.common.constant.BizConstant;
 import com.jiayuan.common.constant.Constant;
 import com.jiayuan.common.enums.BooleanEnum;
@@ -84,7 +85,12 @@ public class TemplateServiceImpl extends CrudServiceImpl<TemplateDao, TemplateEn
         UserDetail loginUser = SecurityUser.getUser();
         Long templateId = dto.getId();
         final List<TemplateFieldDTO> fieldDTOList = dto.getTemplateFieldDTOList();
-        TemplateSearchConfig.parse(dto.getSearchConfig());
+        TemplateSearchConfig config = TemplateSearchConfig.parse(dto.getSearchConfig());
+        if (config != null && config.getConditionGroups() != null
+                && (fieldDTOList == null || fieldDTOList.isEmpty()
+                    || config.getConditionGroups().size() != fieldDTOList.size())) {
+            throw new BizException("模板条件与分组数量不一致");
+        }
         if (Objects.nonNull(templateId)) {
             // 更新
             ValidatorUtils.validateEntity(dto, UpdateGroup.class, DefaultGroup.class);
@@ -158,7 +164,9 @@ public class TemplateServiceImpl extends CrudServiceImpl<TemplateDao, TemplateEn
             // 填充模板字段信息（模板字段+字段关键信息）
             fieldDTOList.stream().forEach(e -> {
                 final FieldDTO fieldDTO = fieldMap.get(e.getFieldId());
+                Integer conditionSort = e.getSort();
                 BeanUtil.copyProperties(fieldDTO, e);
+                e.setSort(conditionSort);
             });
             dto.setTemplateFieldDTOList(fieldDTOList);
             ExpressionParser.parseExpressionOfOptimized(dto);
@@ -212,7 +220,9 @@ public class TemplateServiceImpl extends CrudServiceImpl<TemplateDao, TemplateEn
                             FieldDTO fieldDTO = fieldMap.get(key);
 
                             if (fieldDTO != null) {
+                                Integer conditionSort = e.getSort();
                                 BeanUtil.copyProperties(fieldDTO, e);
+                                e.setSort(conditionSort);
                                 // 保留原 fieldId（如果需要）
                                 e.setFieldId(fieldDTO.getFieldId());
                             } else {

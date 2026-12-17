@@ -4,9 +4,7 @@ import { Input, Transfer, Tree, message, Spin, Radio, Select } from 'antd';
 import { difference } from 'lodash';
 import { getPageClassify } from '@/services/fieldManage/table';
 import {
-    getTreeListData,
-    getLogicSymbolList,
-    getRelationalSymbolList
+    getTreeListData
 } from '@/services/home/api'
 import {
     getTemplateInfo,
@@ -15,7 +13,8 @@ import {
 import type { TransferItem } from 'antd/es/transfer';
 import type { DataNode } from 'antd/es/tree';
 
-import TemplateETable, { DataSourceType } from '../../Home/components/SearchAdvanced/TemplateETable'
+import { buildExpression, newRowId, validateRows } from '../../Home/components/SearchAdvanced/conditionExpression'
+import TemplateETable, { DataSourceType, ConditionTableRef } from '../../Home/components/SearchAdvanced/TemplateETable'
 import SearchConfigEditor from './SearchConfigEditor'
 import {
     defaultSearchConfig, readSearchConfig,
@@ -45,22 +44,19 @@ const generateTree = (treeNodes: DataNode[] = [], checkedKeys: string[] = []): D
 
 const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
     const { isUpdate, templateId, handleFinish } = props
-    const childRef = useRef()
+    const childRef = useRef<ConditionTableRef>(null)
     const templateFormRef = useRef<ProFormInstance>()
     const [classifyId, setClassifyId] = useState('')
     const [searchType, setSearchType] = useState(2)
     const [searchName, setSearchName] = useState('')
-    const [relationList, setRelationList] = useState<API.CommonListType[]>([])// 逻辑符号列表
-    const [logicList, setLogicList] = useState<API.CommonListType[]>([])// 关系符号列表
     const [saveTransferData, setSaveTransferData] = useState<TransferItem[]>([])
     const [transferData, setTransferData] = useState<TransferItem[]>([])
     const [pageClassifyData, setPageClassifyData] = useState<API.CommonSelectType[]>([])
     const [saveTreeData, setSaveTreeData] = useState<HOMEAPI.TreeItemType[]>([])
     const [treeData, setTreeData] = useState<HOMEAPI.TreeItemType[]>([])
     const [targetKeys, setTargetKeys] = useState<string[]>([])
-    const [editableRowKeys, setEditableRowKeys] = useState<React.Key[]>([])// 表格编辑状态的 key
     const [alreadyTableData, setAlreadyTableData] = useState<DataSourceType[]>([])// 已经选择的数据
-    const [previewData, setPreviewData] = useState('')
+    const previewData = buildExpression(alreadyTableData)
     const [searchConfig, setSearchConfig] = useState<TemplateSearchConfig>({
         ...defaultSearchConfig,
         columns: [],
@@ -70,21 +66,6 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
     // const [previewLoading, setPreviewLoading] = useState(false)
     const transferDataSource: TransferItem[] = []
     const transferDataSource1: TransferItem[] = []
-
-    // 获取 逻辑符号列表
-    const handleRelationList = async () => {
-        const { code, data } = await getRelationalSymbolList()
-        if (code === 0) {
-            setRelationList(data)
-        }
-    }
-    // 获取 关系符号列表
-    const handleLogicSymbolList = async () => {
-        const { code, data } = await getLogicSymbolList()
-        if (code === 0) {
-            setLogicList(data)
-        }
-    }
 
     // 得到 Transfer 的 ALL 数据
     const flatten = (list: DataNode[] = []) => {
@@ -176,13 +157,13 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
 
 
     // 预览模版(备注：暂时弃用)
-    // const handlePreviewTemplate = async (formValues: STEMPLATEAPI.TemplateListItem, tableValues: STEMPLATEAPI.TemplateField[]) => {
+    // const handlePreviewTemplate = async (formValues: STEMPLATEAPI.TemplateListItem, tableValues: DataSourceType[]) => {
     //     const paramsData: STEMPLATEAPI.IUTemplateItem = {
     //         id: isUpdate ? templateId : '',
     //         useScope: formValues.useScope,
     //         templateName: formValues.templateName,
     //         templateFieldDTOList: tableValues.map((item: STEMPLATEAPI.TemplateField, index: number) => ({
-    //             fieldId: item.fieldId,
+    //             fieldId: String(item.fieldId),
     //             fieldName: item.title,
     //             fieldVal: item.fieldVal,
     //             logic: item.logic,
@@ -211,10 +192,14 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
                 templateName: data.templateName,
                 useScope: data.useScope,
             })
-            setSearchConfig(readSearchConfig(data.searchConfig))
-            setAlreadyTableData(data?.templateFieldDTOList.map((item: STEMPLATEAPI.TemplateField) => ({
+            const config = readSearchConfig(data.searchConfig)
+            setSearchConfig(config)
+            const fields: STEMPLATEAPI.TemplateField[] = [...(data.templateFieldDTOList || [])].sort((a, b) => a.sort - b.sort)
+            setAlreadyTableData(fields.map((item: STEMPLATEAPI.TemplateField, index) => ({
                 ...item,
-                fieldId: item.fieldId,
+                rowId: newRowId(),
+                groupPath: config.conditionGroups?.[index] || [],
+                fieldId: String(item.fieldId),
                 fieldVal: item.fieldVal,
                 title: getTreeNodeInfo(item.fieldId, list, true)['title'],
                 logic: item.logic,
@@ -222,30 +207,28 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
                 selectField: '[' + item.tableName + '.' + item.fieldName + ']'
                 // selectField: '[' + getTreeNodeInfo(item.fieldId, list)['title'] + '.' + getTreeNodeInfo(item.fieldId, list, true)['title'] + ']',
             })))
-            const keys = data?.templateFieldDTOList.map((item: STEMPLATEAPI.TemplateField) => item.fieldId)
-            const keyList = [...new Set(keys)] as string[]
+            const keys = fields.map((item: STEMPLATEAPI.TemplateField) => item.fieldId)
+            const keyList = [...new Set(keys.map(String))]
             setTargetKeys(keyList)
-            setEditableRowKeys(keyList)
         }
         setPageLoading(false)
     }
 
     // 新增/修改
-    const handleIUTemplate = async (formValues: STEMPLATEAPI.TemplateListItem, tableValues: STEMPLATEAPI.TemplateField[], isGoOn?: boolean) => {
+    const handleIUTemplate = async (formValues: STEMPLATEAPI.TemplateListItem, tableValues: DataSourceType[], isGoOn?: boolean) => {
         const paramsData: STEMPLATEAPI.IUTemplateItem = {
             id: isUpdate ? templateId : '',
             useScope: formValues.useScope,
             expression: previewData,
-            searchConfig: JSON.stringify(searchConfig),
+            searchConfig: JSON.stringify({ ...searchConfig, conditionGroups: tableValues.map(row => row.groupPath || []) }),
             templateName: formValues.templateName,
-            templateFieldDTOList: tableValues.map((item: STEMPLATEAPI.TemplateField, index: number) => ({
-                ...item,
+            templateFieldDTOList: tableValues.map((item, index) => ({
                 id: '',
-                fieldId: item.fieldId,
+                fieldId: String(item.fieldId),
                 fieldName: item.title,
-                fieldVal: item.fieldVal,
-                logic: item.logic,
-                relation: item.relation,
+                fieldVal: item.fieldVal || "",
+                logic: item.logic ?? 0,
+                relation: item.relation!,
                 sort: index,
             }))
         }
@@ -260,16 +243,12 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
 
     const submit = () => {
         templateFormRef.current?.validateFieldsReturnFormatValue?.().then((formValues: STEMPLATEAPI.TemplateListItem) => {
-            const cRef: any = childRef?.current
-            const tableDataPromise = cRef?.getTableData?.()
-
-            if (!tableDataPromise) {
+            const error = validateRows(alreadyTableData)
+            if (error) {
+                message.warning(error)
                 return
             }
-
-            tableDataPromise.then((tableValues: STEMPLATEAPI.TemplateField[]) => {
-                handleIUTemplate(formValues, tableValues, false)
-            })
+            handleIUTemplate(formValues, alreadyTableData, false)
         })
     }
 
@@ -280,20 +259,21 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
   
     // 穿梭框回调
     const onChange = (keys: string[]) => {
-        const cRef: any = childRef?.current
-        cRef?.clearTableData()
+        childRef.current?.clearTableData()
         // if (keys.length <= 20) {
-        const targetKeyList = [...new Set(keys)]
-        const list: DataSourceType[] = structuredClone(alreadyTableData)
-        const aleradyKeys = alreadyTableData.map((item: DataSourceType) => item.fieldId)
-        const keyList = difference(keys, aleradyKeys)
+        const targetKeyList = [...new Set(keys.map(String))]
+        const list: DataSourceType[] = structuredClone(alreadyTableData.filter(row => targetKeyList.includes(String(row.fieldId))))
+        const aleradyKeys = alreadyTableData.map(item => String(item.fieldId))
+        const keyList = difference(targetKeyList, aleradyKeys)
 
         keyList.forEach(item => {
             saveTransferData.forEach((child: TransferItem) => {
-                if (item === child.key && item !== (saveTreeData?.filter(children => children.key === item)[0]?.key)) {
+                if (item === String(child.key) && !saveTreeData.some(parent => String(parent.key) === item)) {
                     list.push({
                         ...child,
-                        fieldId: child.key as React.Key,
+                        fieldId: String(child.key),
+                        rowId: newRowId(),
+                        relation: 0,
                         logic: 0,
                         selectField: '[' + getTreeNodeInfo(child.key!, saveTreeData)['title'] + '.' + child.fieldName + ']',
                     })
@@ -301,8 +281,8 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
             })
         })
 
-        setTargetKeys(targetKeyList)
-        setEditableRowKeys(targetKeyList)
+        const selectedFields = [...new Set(list.map(row => String(row.fieldId)))]
+        setTargetKeys(selectedFields)
         setAlreadyTableData(list)
         // } else {
         //     message.error('一次最多选20个字段')
@@ -311,22 +291,7 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
 
     // 编辑表格回调
     const handleChange = (data: DataSourceType[]) => {
-        const previewStr = data.map((item, index) => {
-            const relationVal = (relationList.filter(child => child.code === item.relation))[0]?.name as string
-            const logicVal = (logicList.filter(child => child.code === item.logic))[0]?.name
-            const relationValList = ['=', 'IS NOT NULL', 'LIKE']
-            const itemVal =
-                (relationValList.includes(relationVal) ? (item.fieldVal ?
-                    ((relationVal === 'LIKE' ? '*' : '') + item.fieldVal + (relationVal === 'LIKE' ? '*' : '')) : '') : '') +
-                (item.selectField) +
-                (relationValList.includes(relationVal) ? '' : relationVal ? relationVal : '') +
-                (relationValList.includes(relationVal) ? '' : item.fieldVal ? item.fieldVal : '') +
-                ((data.length - 1) > index ? (logicVal ? ('  ' + logicVal + '  ') : '') : '')
-
-            return itemVal
-        }).join('')
-        setPreviewData(previewStr)
-        const keys = data.map(item => (item.fieldId)) as string[]
+        const keys = data.map(item => String(item.fieldId))
         const keyList = [...new Set(keys)]
         
         setTargetKeys(keyList)
@@ -339,7 +304,7 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
         let nodeObj = {}
         list.forEach(item => {
             item.children?.forEach(child => {
-                if (key === child.key) {
+                if (String(key) === String(child.key)) {
                     nodeObj = isChild ? { ...child } : { ...item }
                 }
             })
@@ -348,8 +313,6 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
         return nodeObj as HOMEAPI.TreeItemType
     }
     useEffect(() => {
-        handleRelationList()
-        handleLogicSymbolList()
         handlePageClassify()
     }, [isUpdate])
 
@@ -493,7 +456,6 @@ const IU = forwardRef<IUEditorRef, IUProps>((props, ref) => {
                                     <TemplateETable
                                         ref={childRef}
                                         eTableData={alreadyTableData}
-                                        editableKeys={editableRowKeys}
                                         handleChange={handleChange}
                                         scrollY={280}
                                     />

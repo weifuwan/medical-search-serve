@@ -9,10 +9,11 @@ import { Form, message } from 'antd'
 import { iuTemplate } from '@/services/searchTemplate/api'
 import { defaultSearchConfig } from '@/services/searchTemplate/searchConfig'
 import { getSessionVal } from '@/utils'
+import type { DataSourceType } from './TemplateETable'
 
 interface SaveTemplateProps {
     showModalForm: boolean;
-    list: STEMPLATEAPI.TemplateField[];
+    list: DataSourceType[];
     expression: string;
     handleFinish: () => void;
 }
@@ -32,14 +33,15 @@ const SaveTemplate: React.FC<SaveTemplateProps> = (props) => {
             expression: expression,
             searchConfig: JSON.stringify({
                 ...defaultSearchConfig,
+                conditionGroups: list.map(row => row.groupPath || []),
                 dimension: getSessionVal('dimensionVal') === 1 ? 1 : 0,
             }),
-            templateFieldDTOList: list.map((item: STEMPLATEAPI.TemplateField, index: number) => ({
-                fieldId: item.fieldId,
+            templateFieldDTOList: list.map((item, index: number) => ({
+                fieldId: String(item.fieldId),
                 fieldName: item.title,
-                fieldVal: item.fieldVal,
-                logic: item.logic,
-                relation: item.relation,
+                fieldVal: item.fieldVal || "",
+                logic: item.logic ?? 0,
+                relation: item.relation!,
                 sort: index,
             }))
         }

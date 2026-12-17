@@ -1,22 +1,14 @@
-import { getLogicSymbolList, getRelationalSymbolList } from '@/services/home/api';
-import { groupByMap } from '@/utils';
-import {
-  ActionType,
-  EditableFormInstance,
-  EditableProTable,
-  ProColumns,
-  ProForm,
-  ProFormInstance,
-} from '@ant-design/pro-components';
-import { DatePicker, Input } from 'antd';
-import dayjs from 'dayjs';
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { getRelationalSymbolList } from '@/services/home/api';
+import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
+import { Button, DatePicker, Input, message, Select, Space, Table, Tooltip } from 'antd';
+import moment from 'moment';
+import React, { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { commonPrefix, groupPath, newRowId, validateRows } from './conditionExpression';
 
 export type DataSourceType = {
-  isCopy?: any;
   id?: string;
   key?: string;
-  copyKey?: React.Key;
+  rowId: string;
   fieldId: React.Key;
   selectField?: string;
   fieldVal?: string;
@@ -27,290 +19,188 @@ export type DataSourceType = {
   tableName?: string;
   fieldCode?: string;
   fieldName?: string;
-  children?: DataSourceType[];
+  title?: string;
+  groupPath?: number[];
 };
-interface tableProps {
-  ref?: any;
+
+interface TableProps {
   eTableData: DataSourceType[];
-  editableKeys: React.Key[];
   handleChange: (data: DataSourceType[]) => void;
   scrollY?: number;
 }
 
-const isValidDateString = (stringVal: string) => {
-  // 正则表达式，匹配 YYYY-MM-DD 格式，并且有两个这样的日期，用逗号分隔
-  const regex = /^\d{4}-\d{2}-\d{2},\d{4}-\d{2}-\d{2}$/;
-  return regex.test(stringVal);
-};
+export interface ConditionTableRef {
+  getTableData: () => Promise<DataSourceType[]>;
+  clearTableData: () => void;
+}
 
-const FieldValue: React.FC<{
-  record?: DataSourceType;
-  value?: string;
-  rowKey?: React.Key;
-  onChange?: (value: string) => void;
-  handleChange: () => void;
-}> = ({ record, value, rowKey, onChange, handleChange }) => {
-  const { RangePicker } = DatePicker as any;
-  const dateChange = (date: string[], dateString: string[]) => {
-    onChange?.(dateString.join(','));
-    handleChange();
-  };
-  const inputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange?.(e.target.value);
-    handleChange();
-  };
-
-  const getFormatDate = (stringVal: string) => {
-    // 正则表达式，匹配 YYYY-MM-DD 格式，并且有两个这样的日期，用逗号分隔
-    const regex = /^\d{4}-\d{2}-\d{2},\d{4}-\d{2}-\d{2}$/;
-    if (!regex.test(stringVal)) return '';
-    return stringVal?.split(',').map((item) => dayjs(item, 'YYYY-MM-DD'));
-  };
-
-  const defaultValue = value ? getFormatDate(value as string) : '';
-
-  return record?.dataType == 'date' && record?.relation === 11 ? (
-    <RangePicker rowKey={rowKey} value={defaultValue} onChange={dateChange} allowClear={false} />
-  ) : (
-    <Input key={rowKey} disabled={record?.relation === 7} value={value} onChange={inputChange} />
-  );
-};
-
-const TemplateETable: React.FC<tableProps> = forwardRef((props, ref) => {
-  const { eTableData, editableKeys, handleChange, scrollY = 420 } = props;
-  const [selectList, setSelectList] = useState<React.Key[]>([]);
-  const formRef = useRef<ProFormInstance<any>>();
-  const actionRef = useRef<ActionType>();
-  const editorFormRef = useRef<EditableFormInstance<DataSourceType>>();
-  const [relationOptions, setRelationOptions] = useState<any[]>([]);
+const TemplateETable = forwardRef<ConditionTableRef, TableProps>((props, ref) => {
+  const { eTableData: rows, handleChange, scrollY = 420 } = props;
+  const [selected, setSelected] = useState<React.Key[]>([]);
+  const [relations, setRelations] = useState<{ code: string | number; desc: string }[]>([]);
   useEffect(() => {
-    const fetchRelationOptions = async () => {
-      const { code, data } = await getRelationalSymbolList();
-
-      if (code) {
-        setRelationOptions([]);
-        return;
-      }
-
-      setRelationOptions(data || []);
-    };
-
-    fetchRelationOptions();
+    getRelationalSymbolList().then(({ code, data }) => {
+      if (!code) setRelations(data || []);
+    });
   }, []);
 
-  const columns: ProColumns<DataSourceType>[] = [
-    {
-      title: '已选字段',
-      dataIndex: 'selectField',
-      tooltip: '只读，已选择的字段',
-      width: '25%',
-      readonly: true,
-    },
-    {
-      title: '检索值',
-      dataIndex: 'fieldVal',
-      width: '30%',
-      formItemProps: () => {
-        return {
-          rules: [{ required: true, message: '此项为必填项' }],
-        };
-      },
-      renderFormItem: (_, { record }) => {
-        return (
-          <FieldValue
-            rowKey={record?.fieldId}
-            record={record}
-            handleChange={() => {
-              const data = formRef.current?.getFieldValue('table');
-              handleChange(data);
-            }}
-          />
-        );
-      },
-    },
-    {
-      title: '符号',
-      key: 'relation',
-      dataIndex: 'relation',
-      valueType: 'select',
-      fieldProps: (_form, { entity }) => {
-        const dataType = String(entity?.dataType || '').toLowerCase();
-
-        return {
-          options: relationOptions
-            .filter((item: any) => {
-              // code = 11 是 BETWEEN / 介于
-              // 只有 dataType === 'date' 的字段才显示介于
-              if (Number(item.code) === 11) {
-                return dataType === 'date';
-              }
-
-              return true;
-            })
-            .map((item: any) => ({
-              label: item.desc,
-              value: item.code,
-            })),
-          onChange: () => {
-            const tableData = formRef.current?.getFieldValue('table');
-            const newTableData = structuredClone(tableData);
-
-            const data = newTableData.map((item: DataSourceType) => {
-              if (item.relation === 7) {
-                item.fieldVal = '非空';
-              }
-
-              if (item.relation === 11 && !isValidDateString(item.fieldVal as string)) {
-                item.fieldVal = '';
-              }
-
-              return item;
-            });
-
-            handleChange(data);
-          },
-        };
-      },
-      formItemProps: () => {
-        return {
-          rules: [{ required: true, message: '此项为必填项' }],
-        };
-      },
-    },
-    {
-      title: '与下一条关系',
-      key: 'logic',
-      dataIndex: 'logic',
-      valueType: 'select',
-      initialValue: 0,
-      fieldProps: {
-        onChange: () => {
-          const data = formRef.current?.getFieldValue('table');
-          handleChange(data);
-        },
-      },
-      formItemProps: () => {
-        return {
-          rules: [{ required: true, message: '此项为必填项' }],
-        };
-      },
-      request: async () => {
-        const { code, data } = await getLogicSymbolList();
-        if (code) return [];
-        return data.map((item: any) => ({
-          label: item.desc,
-          value: item.code,
-        }));
-      },
-    },
-    {
-      title: '操作',
-      valueType: 'option',
-      width: 100,
-      align: 'center',
-    },
-  ];
-
-  // 删除确认
-  const handleOk = (row: DataSourceType, index: number) => {
-    const tableData = formRef.current?.getFieldValue('table');
-    const newTableData = structuredClone(tableData);
-    newTableData.splice(index, 1);
-
-    // formRef.current?.setFieldValue('table', data)
-    formRef.current?.setFieldValue('table', []);
-    handleChange(newTableData);
-  };
-  // 复制
-  const handleCopy = (row: DataSourceType, index: number) => {
-    const tableData = formRef.current?.getFieldValue('table');
-    const newTableData = structuredClone(tableData);
-    const copyObj = structuredClone(row);
-    newTableData.splice(index + 1, 0, copyObj); // 添加到当前位置后面
-    // newTableData.push(copyObj) // 添加到最后
-
-    // formRef.current?.setFieldValue('table', newTableData)
-    formRef.current?.setFieldValue('table', []);
-    handleChange(newTableData);
-  };
-  // 获取校验通过后的数据
-  const getValidateTableData = () => {
-    return formRef.current?.validateFieldsReturnFormatValue?.().then((values) => values['table']);
-  };
-
-  // 清空表格数据
-  const clearTableData = () => {
-    formRef.current?.setFieldValue('table', []);
-  };
-
-  // 暴露获取表格数据方法
   useImperativeHandle(ref, () => ({
-    getTableData: getValidateTableData,
-    clearTableData: clearTableData,
-  }));
-  useEffect(() => {
-    const groupByList = groupByMap(eTableData, 'tableCode');
-    formRef.current?.setFieldValue('table', groupByList);
-  }, [eTableData]);
+    getTableData: async () => {
+      const error = validateRows(rows);
+      if (error) {
+        message.warning(error);
+        throw new Error(error);
+      }
+      return rows;
+    },
+    clearTableData: () => setSelected([]),
+  }), [rows]);
+
+  const update = (index: number, patch: Partial<DataSourceType>) =>
+    handleChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+
+  const remove = (keys: React.Key[]) => {
+    handleChange(rows.filter(row => !keys.includes(row.rowId)));
+    setSelected([]);
+  };
+
+  const selection = rows.map((row, index) => selected.includes(row.rowId) ? index : -1)
+    .filter(index => index >= 0);
+  const first = selection[0];
+  const last = selection[selection.length - 1];
+  const sharedDepth = selection.length ? selection.reduce((depth, index) =>
+    Math.min(depth, commonPrefix(groupPath(rows[first]), groupPath(rows[index]))),
+    groupPath(rows[first]).length) : 0;
+
+  const addGroup = () => {
+    if (selection.length < 2 || last - first + 1 !== selection.length) {
+      message.warning('请选择两条或以上连续的条件');
+      return;
+    }
+    const prefix = groupPath(rows[first]).slice(0, sharedDepth);
+    const splitsExistingGroup = rows.some((row, index) =>
+      (index < first || index > last) &&
+      selection.some(i => {
+        const path = groupPath(rows[i]);
+        return path.length > sharedDepth && commonPrefix(path, groupPath(row)) > sharedDepth;
+      }));
+    if (splitsExistingGroup) {
+      message.warning('请完整选择已有的条件组，或在同一组内选择连续条件');
+      return;
+    }
+    if (selection.some(i => groupPath(rows[i]).length >= 32)) {
+      message.warning('条件分组最多嵌套 32 层');
+      return;
+    }
+    const id = Math.max(0, ...rows.flatMap(row => groupPath(row))) + 1;
+    handleChange(rows.map((row, index) => index >= first && index <= last
+      ? { ...row, groupPath: [...prefix, id, ...groupPath(row).slice(sharedDepth)] } : row));
+    setSelected([]);
+  };
+
+  const removeGroup = () => {
+    if (!sharedDepth) return;
+    const id = groupPath(rows[first])[sharedDepth - 1];
+    handleChange(rows.map(row => ({ ...row, groupPath: groupPath(row).filter(group => group !== id) })));
+    setSelected([]);
+  };
+
+  const canMove = (index: number, offset: number) => {
+    const other = rows[index + offset];
+    return !!other && groupPath(rows[index]).join(',') === groupPath(other).join(',');
+  };
+
+  const move = (index: number, offset: number) => {
+    if (!canMove(index, offset)) return;
+    const next = [...rows];
+    // Connectors belong to positions; moving a condition should not move the connector.
+    const other = index + offset;
+    next[index] = { ...rows[other], logic: rows[index].logic };
+    next[other] = { ...rows[index], logic: rows[other].logic };
+    handleChange(next);
+  };
 
   return (
-    <ProForm<{ table: DataSourceType[] }>
-      formRef={formRef}
-      submitter={false}
-      onFinish={async (values) => {}}
-    >
-      <EditableProTable<DataSourceType>
-        rowKey="fieldId"
-        name="table"
-        actionRef={actionRef}
-        editableFormRef={editorFormRef}
-        scroll={{ y: scrollY }}
-        maxLength={5}
-        loading={false}
-        columns={columns}
-        recordCreatorProps={false}
-        rowSelection={{
-          onChange: (_, list) => {
-            setSelectList(list.map((item) => item.fieldId));
+    <div className="condition-builder">
+      <Space wrap style={{ padding: '8px 12px' }}>
+        <Button size="small" disabled={selection.length < 2} onClick={addGroup}>创建条件组</Button>
+        <Button size="small" disabled={!sharedDepth} onClick={removeGroup}>取消分组</Button>
+        <Button size="small" danger disabled={!selection.length} onClick={() => remove(selected)}>批量移除</Button>
+        <span style={{ color: '#888', fontSize: 12 }}>选中连续条件创建分组，可嵌套</span>
+      </Space>
+      <Table<DataSourceType>
+        rowKey="rowId"
+        size="small"
+        pagination={false}
+        dataSource={rows}
+        scroll={{ y: scrollY, x: 760 }}
+        rowSelection={{ selectedRowKeys: selected, onChange: setSelected }}
+        columns={[
+          {
+            title: '已选字段', width: 220,
+            render: (_, row, index) => {
+              const path = groupPath(row);
+              const opens = path.length - commonPrefix(groupPath(rows[index - 1]), path);
+              const closes = path.length - commonPrefix(path, groupPath(rows[index + 1]));
+              return (
+                <div style={{ borderLeft: path.length ? '3px solid #1677ff' : undefined,
+                  paddingLeft: Math.min(path.length, 8) * 6 }}>
+                  {opens > 0 && <div style={{ color: '#1677ff', fontSize: 12 }}>条件组 {'('.repeat(opens)}</div>}
+                  <div style={{ wordBreak: 'break-all' }}>{row.selectField}</div>
+                  {closes > 0 && <div style={{ color: '#1677ff', fontSize: 12 }}>{')'.repeat(closes)}</div>}
+                </div>
+              );
+            },
           },
-        }}
-        tableAlertRender={({ selectedRowKeys, selectedRows, onCleanSelected }) => (
-          <span>
-            已选 {selectedRowKeys.length} 项
-            <a style={{ marginInlineStart: 8 }} onClick={onCleanSelected}>
-              取消选择
-            </a>
-          </span>
-        )}
-        tableAlertOptionRender={() => (
-          <a
-            onClick={() => {
-              const list: DataSourceType[] = [];
-              eTableData.forEach((item) => {
-                if (!selectList.includes(item.fieldId)) {
-                  list.push(item);
-                }
-              });
-
-              handleChange(list);
-              actionRef.current?.reloadAndRest?.();
-            }}
-          >
-            批量移除
-          </a>
-        )}
-        editable={{
-          type: 'multiple',
-          editableKeys: editableKeys,
-          actionRender: (row, { index }) => {
-            return [
-              <a onClick={() => handleOk(row, index as number)}>移除</a>,
-              <a onClick={() => handleCopy(row, index as number)}>复制</a>,
-            ];
+          {
+            title: '符号', width: 100,
+            render: (_, row, index) => <Select size="small" style={{ width: '100%' }}
+              value={row.relation == null ? undefined : Number(row.relation)} placeholder="请选择"
+              options={relations.map(item => ({ label: item.desc, value: Number(item.code) }))}
+              onChange={relation => update(index, {
+                relation, fieldVal: relation === 7 ? '非空' : Number(row.relation) === 7 ? '' : row.fieldVal,
+              })} />,
           },
-        }}
+          {
+            title: '检索值', width: 190,
+            render: (_, row, index) => {
+              const dateRange = String(row.dataType).toLowerCase() === 'date' && Number(row.relation) === 11;
+              if (dateRange) {
+                const dates = (row.fieldVal || '').split(',').map(value => moment(value, 'YYYY-MM-DD', true));
+                return <DatePicker.RangePicker size="small"
+                  value={dates.length === 2 && dates.every(date => date.isValid()) ? [dates[0], dates[1]] : null}
+                  onChange={(_, dateStrings) => update(index, { fieldVal: dateStrings.join(',') })} />;
+              }
+              return <Input size="small" disabled={Number(row.relation) === 7} value={row.fieldVal}
+                placeholder={Number(row.relation) === 11 ? '起始值,结束值' : '请输入'}
+                onChange={event => update(index, { fieldVal: event.target.value })} />;
+            },
+          },
+          {
+            title: '与下一条关系', width: 112,
+            render: (_, row, index) => <Select size="small" style={{ width: '100%' }}
+              disabled={index === rows.length - 1} value={Number(row.logic || 0)}
+              options={[{ label: '并且 AND', value: 0 }, { label: '或者 OR', value: 1 }]}
+              onChange={logic => update(index, { logic })} />,
+          },
+          {
+            title: '操作', width: 130,
+            render: (_, row, index) => <Space size={4} wrap>
+              <Tooltip title="上移"><Button type="text" size="small" icon={<ArrowUpOutlined />}
+                disabled={!canMove(index, -1)} onClick={() => move(index, -1)} /></Tooltip>
+              <Tooltip title="下移"><Button type="text" size="small" icon={<ArrowDownOutlined />}
+                disabled={!canMove(index, 1)} onClick={() => move(index, 1)} /></Tooltip>
+              <a onClick={() => {
+                const next = [...rows];
+                next.splice(index + 1, 0, { ...row, rowId: newRowId() });
+                handleChange(next);
+              }}>复制</a>
+              <a onClick={() => remove([row.rowId])}>移除</a>
+            </Space>,
+          },
+        ]}
       />
-    </ProForm>
+    </div>
   );
 });
 

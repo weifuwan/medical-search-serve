@@ -48,6 +48,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -637,10 +638,11 @@ public class ExpressionParserComponent {
         long startTime = System.currentTimeMillis();
         log.info("Starting query execution for condition: {}", condition);
 
-        List<QueryNode> queries = expressionParser.parseConditionToQueries(condition);
-        log.info("Parsed {} query nodes from condition", queries.size());
-
-        Set<String> finalResultSet = executeQueriesBatch(queries);
+        ExpressionNode expression = expressionParser.parse(condition).plan();
+        List<ExpressionNode> indexQueries = new ArrayList<>();
+        expression.collectIndexQueries(indexQueries);
+        List<QueryNode> queries = detailQueries(indexQueries);
+        Set<String> finalResultSet = executeExpression(expression, indexQueries);
         log.info("Query execution returned {} unique results", finalResultSet.size());
 
         NodeQueryVo nodeQueryVo = new NodeQueryVo();
@@ -712,16 +714,8 @@ public class ExpressionParserComponent {
                 );
 
                 for (QueryNode queryNode : queries) {
-                    org.elasticsearch.action.search.SearchRequest searchRequest = createSearchRequest(
-                            queryNode.getIndexNameEn(),
-                            queryNode.getFieldNameEn(),
-                            queryNode.getOperator(),
-                            queryNode.getValue(),
-                            visitNo,
-                            queryNode.getFieldType(),
-                            queryNode.getMergedConditions(),
-                            esBatchSize
-                    );
+                    org.elasticsearch.action.search.SearchRequest searchRequest =
+                            createDetailSearchRequest(queryNode, Collections.singletonList(visitNo), esBatchSize);
                     multiSearchRequest.add(searchRequest);
                 }
             }
@@ -1284,34 +1278,92 @@ public class ExpressionParserComponent {
      * 通过 multi query 来实现查询。
      */
     private static class CompositeQueryCursor {
-        private final QueryNode query;
+        private final ExpressionNode expression;
         private final String indexName;
         private final QueryBuilder queryBuilder;
         private final Set<String> visitNos = new HashSet<>();
         private Map<String, Object> afterKey;
         private boolean completed;
 
-        private CompositeQueryCursor(QueryNode query, String indexName, QueryBuilder queryBuilder) {
-            this.query = query;
+        private CompositeQueryCursor(ExpressionNode expression, String indexName, QueryBuilder queryBuilder) {
+            this.expression = expression;
             this.indexName = indexName;
             this.queryBuilder = queryBuilder;
         }
     }
 
-    /**
-     * Execute composite aggregations in batches and continue with after_key
-     * until every matching visit_no has been collected.
-     */
-    public Set<String> executeQueriesBatch(List<QueryNode> queries) throws IOException {
-        long start = System.currentTimeMillis();
-        if (queries == null || queries.isEmpty()) {
-            return Collections.emptySet();
+    /** One detail table per index; OR together the predicates actually queried for that index. */
+    private List<QueryNode> detailQueries(List<ExpressionNode> indexQueries) {
+        Map<String, List<ExpressionNode>> byIndex = new LinkedHashMap<>();
+        for (ExpressionNode node : indexQueries) {
+            byIndex.computeIfAbsent(node.singleIndex(), key -> new ArrayList<>()).add(node);
         }
+        List<QueryNode> result = new ArrayList<>();
+        for (List<ExpressionNode> nodes : byIndex.values()) {
+            QueryNode first = nodes.get(0).firstCondition();
+            result.add(QueryNode.builder().indexName(first.getIndexName()).indexNameEn(first.getIndexNameEn())
+                    .fieldName(first.getFieldName()).fieldNameEn(first.getFieldNameEn())
+                    .fieldType(first.getFieldType()).operator(first.getOperator()).value(first.getValue())
+                    .expressionTree(ExpressionNode.group(Symbol.LogicEnum.OR, nodes)).build());
+        }
+        return result;
+    }
 
+    /** Shared by result details and Excel export. The visit restriction is always mandatory. */
+    public org.elasticsearch.action.search.SearchRequest createDetailSearchRequest(
+            QueryNode node, List<String> visitNos, int size) {
+        QueryBuilder predicate = node.getExpressionTree() == null
+                ? buildQueryFromCondition(node) : buildIndexQuery(node.getExpressionTree());
+        SearchSourceBuilder source = new SearchSourceBuilder()
+                .query(QueryBuilders.boolQuery().filter(QueryBuilders.termsQuery("visit_no.keyword", visitNos))
+                        .must(predicate))
+                .size(size);
+        List<FieldDTO> fields = tableFieldService.getShowFieldsByTableId(node.getIndexNameEn());
+        if (fields != null && !fields.isEmpty()) {
+            source.fetchSource(fields.stream().map(FieldDTO::getFieldCode).filter(Objects::nonNull)
+                    .toArray(String[]::new), new String[0]);
+        }
+        return new org.elasticsearch.action.search.SearchRequest(node.getIndexNameEn()).source(source);
+    }
+
+    QueryBuilder buildIndexQuery(ExpressionNode node) {
+        if (node.getCondition() != null) {
+            return buildSingleQuery(node.getCondition());
+        }
+        BoolQueryBuilder bool = QueryBuilders.boolQuery();
+        for (ExpressionNode child : node.getChildren()) {
+            appendByLogic(bool, buildIndexQuery(child), node.getLogic());
+        }
+        if (node.getLogic() == Symbol.LogicEnum.OR) {
+            bool.minimumShouldMatch(1);
+        }
+        return bool;
+    }
+
+    static Set<String> evaluateExpression(ExpressionNode node, Map<ExpressionNode, Set<String>> matches) {
+        if (matches.containsKey(node)) {
+            return new HashSet<>(matches.get(node));
+        }
+        Set<String> result = null;
+        for (ExpressionNode child : node.getChildren()) {
+            Set<String> childResult = evaluateExpression(child, matches);
+            if (result == null) {
+                result = childResult;
+            } else if (node.getLogic() == Symbol.LogicEnum.AND) {
+                result.retainAll(childResult);
+            } else {
+                result.addAll(childResult);
+            }
+        }
+        return result == null ? Collections.emptySet() : result;
+    }
+
+    /** Execute maximal same-index expressions in the existing paged multi-search. */
+    private Set<String> executeExpression(ExpressionNode expression, List<ExpressionNode> indexQueries) throws IOException {
+        long start = System.currentTimeMillis();
         List<CompositeQueryCursor> cursors = new ArrayList<>();
-        for (QueryNode query : queries) {
-            cursors.add(new CompositeQueryCursor(
-                    query, extractIndexFromQuery(query), buildQueryFromCondition(query)));
+        for (ExpressionNode query : indexQueries) {
+            cursors.add(new CompositeQueryCursor(query, query.singleIndex(), buildIndexQuery(query)));
         }
 
         while (true) {
@@ -1377,37 +1429,11 @@ public class ExpressionParserComponent {
             }
         }
 
-        Set<String> finalResultSet = new HashSet<>();
-        Set<String> currentAndSet = null;
-        for (int queryIndex = 0; queryIndex < cursors.size(); queryIndex++) {
-            CompositeQueryCursor cursor = cursors.get(queryIndex);
-            Set<String> visitNos = cursor.visitNos;
-            if (queryIndex == 0) {
-                finalResultSet.addAll(visitNos);
-                continue;
-            }
-
-            boolean isAnd = cursor.query.getLastOperator() != null
-                    && cursor.query.getLastOperator().equals(Symbol.LogicEnum.AND);
-            if (isAnd) {
-                if (currentAndSet == null) {
-                    currentAndSet = new HashSet<>(finalResultSet);
-                    currentAndSet.retainAll(visitNos);
-                    finalResultSet.clear();
-                } else {
-                    currentAndSet.retainAll(visitNos);
-                }
-            } else {
-                if (currentAndSet != null) {
-                    finalResultSet.addAll(currentAndSet);
-                    currentAndSet = null;
-                }
-                finalResultSet.addAll(visitNos);
-            }
+        Map<ExpressionNode, Set<String>> matches = new IdentityHashMap<>();
+        for (CompositeQueryCursor cursor : cursors) {
+            matches.put(cursor.expression, cursor.visitNos);
         }
-        if (currentAndSet != null) {
-            finalResultSet.addAll(currentAndSet);
-        }
+        Set<String> finalResultSet = evaluateExpression(expression, matches);
 
         log.info("Total time for paged batch queries: {} ms, matched visit_no count: {}",
                 System.currentTimeMillis() - start, finalResultSet.size());

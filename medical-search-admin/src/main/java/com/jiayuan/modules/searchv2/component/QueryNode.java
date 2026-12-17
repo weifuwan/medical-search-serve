@@ -23,6 +23,9 @@ public class QueryNode {
 
     private List<QueryNode> mergedConditions; // 合并的条件
 
+    // Per-index logical predicate used by grouped searches and detail/export queries.
+    private ExpressionNode expressionTree;
+
     // 添加合并条件的方法
     public void addMergedCondition(QueryNode condition) {
         if (mergedConditions == null) {

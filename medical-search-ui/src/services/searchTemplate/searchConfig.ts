@@ -20,6 +20,8 @@ export interface TemplateSearchConfig {
   pageSize: 10 | 20 | 50 | 100;
   viewMode: 'TABLE' | 'CARD';
   columns: TemplateColumn[];
+  /** Group paths in template field sort order. */
+  conditionGroups?: number[][];
 }
 
 export interface ActiveSearchTemplate {

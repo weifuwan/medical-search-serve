@@ -27,6 +27,8 @@ public class TemplateSearchConfig {
     private Integer pageSize;
     private String viewMode;
     private List<Column> columns;
+    /** Condition group paths, indexed by the template fields' sort order. */
+    private List<List<Integer>> conditionGroups;
 
     @Data
     public static class Sort {
@@ -67,6 +69,14 @@ public class TemplateSearchConfig {
         }
     }
 
+    static int commonPrefix(List<Integer> left, List<Integer> right) {
+        int length = 0;
+        while (length < left.size() && length < right.size() && left.get(length).equals(right.get(length))) {
+            length++;
+        }
+        return length;
+    }
+
     private void validateSort(Sort item) {
         if (item == null || !"ms_visit_record".equals(item.getTableCode())
                 || item.getFieldCode() == null || item.getFieldCode().trim().isEmpty()
@@ -76,6 +86,26 @@ public class TemplateSearchConfig {
     }
 
     private void validate() {
+        if (conditionGroups != null) {
+            if (conditionGroups.size() > 256) {
+                throw new BizException("模板条件最多支持 256 条");
+            }
+            Set<Integer> closed = new HashSet<>();
+            List<Integer> previous = Collections.emptyList();
+            for (List<Integer> path : conditionGroups) {
+                if (path == null || path.size() > 32 || path.contains(null)
+                        || path.stream().anyMatch(id -> id <= 0)
+                        || new HashSet<>(path).size() != path.size()) {
+                    throw new BizException("模板条件分组不合法");
+                }
+                int common = commonPrefix(previous, path);
+                closed.addAll(previous.subList(common, previous.size()));
+                if (path.subList(common, path.size()).stream().anyMatch(closed::contains)) {
+                    throw new BizException("模板条件分组必须连续");
+                }
+                previous = path;
+            }
+        }
         if (dimension != null && dimension != 0 && dimension != 1) {
             throw new BizException("检索维度不合法");
         }

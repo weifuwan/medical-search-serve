@@ -1,194 +1,226 @@
 package com.jiayuan.modules.searchv2.component;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.jiayuan.common.constant.Symbol;
 import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.searchv2.cache.MysqlMetaCache;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
-import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
+import java.util.ArrayList;
+import java.util.List;
 
-@Slf4j
 @Component
 public class ExpressionParser {
+    private static final ObjectMapper MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     @Resource
     private MysqlMetaCache mysqlMetaCache;
 
-    public void parseInput(String input, List<Symbol.LogicEnum> logicEnums, int i, List<QueryNode> queryNodes) {
-        String tableAndField;
+    public ExpressionNode parse(String expression) {
+        return new Parser(expression).parse();
+    }
+
+    private QueryNode parseCondition(String input) {
+        int left = input.indexOf('[');
+        int right = input.indexOf(']', left + 1);
+        if (left < 0 || right < 0) {
+            throw invalid("条件必须包含 [表名.字段名]");
+        }
+        String[] names = input.substring(left + 1, right).split("\\.", -1);
+        if (names.length != 2 || names[0].isBlank() || names[1].isBlank()) {
+            throw invalid("表名或字段名不正确");
+        }
         String value;
-        Symbol.RelationalEnum relation;
-
-        if (input.startsWith("[")) {
-            // 处理 [表名.字段名]关系值 的情况
-            int rightBracketIndex = input.indexOf(']');
-            tableAndField = input.substring(1, rightBracketIndex);
-            String[] parts = tableAndField.split("\\.");
-            String tableName = parts[0];
-            String fieldName = parts[1];
-            // 提取操作符和值
-            String remainingInput = input.substring(rightBracketIndex + 1).trim();
-            String relationStr = extractRelation(remainingInput); // 提取操作符
-            value = remainingInput.substring(relationStr.length()).trim(); // 提取值
-
-            // 处理 BETWEEN 操作符
-            if (relationStr.equalsIgnoreCase("BETWEEN")) {
-                String[] betweenValues = value.split(",");
-                if (betweenValues.length == 2) {
-                    String value1 = betweenValues[0].trim();
-                    String value2 = betweenValues[1].trim();
-                    value = value1 + "," + value2;
-                } else {
-                    throw new IllegalArgumentException("Invalid BETWEEN format: " + input);
+        Symbol.RelationalEnum operator;
+        if (left == 0) {
+            String suffix = input.substring(right + 1).trim();
+            operator = null;
+            // Longer operators must be recognized before their prefixes.
+            for (Symbol.RelationalEnum candidate : Symbol.RelationalEnum.values()) {
+                String name = candidate.getName();
+                if (suffix.regionMatches(true, 0, name, 0, name.length())
+                        && (operator == null || name.length() > operator.getName().length())) {
+                    operator = candidate;
                 }
-            } else if (relationStr.equalsIgnoreCase("PREFIX")) {
-                // 对于PREFIX操作符，确保值不以通配符开头
-                value = value.replaceAll("^\\*", "");
             }
-            relation = Stream.of(Symbol.RelationalEnum.values())
-                    .filter(enumValue -> enumValue.getName().equals(relationStr))
-                    .findFirst()
-                    .orElse(null);
-            if (i == 0) {
-                TableFieldInfo tableAndFieldCode = mysqlMetaCache.findTableAndFieldCode(tableName, fieldName);
-                if (tableAndFieldCode == null) {
-                    throw new BizException("表或字段不存在");
-                }
-                QueryNode root = new QueryNode(tableName, tableAndFieldCode.getTableCode(), fieldName,
-                        tableAndFieldCode.getFieldCode(), tableAndFieldCode.getFieldType(), relation, value, null, null);
-                queryNodes.add(root);
-            } else {
-                TableFieldInfo tableAndFieldCode = mysqlMetaCache.findTableAndFieldCode(tableName, fieldName);
-                if (tableAndFieldCode == null) {
-                    throw new BizException("表或字段不存在");
-                }
-                QueryNode root = new QueryNode(tableName, tableAndFieldCode.getTableCode(), fieldName, tableAndFieldCode.getFieldCode(),
-                        tableAndFieldCode.getFieldType(), relation, value, logicEnums.get(i - 1), null);
-                queryNodes.add(root);
+            if (operator == null) {
+                throw invalid("不支持的关系符号");
             }
-
-
+            value = suffix.substring(operator.getName().length()).trim();
+            if (value.startsWith("\"")) {
+                try {
+                    value = MAPPER.readValue(value, String.class);
+                } catch (JsonProcessingException e) {
+                    throw invalid("引号内的检索值格式不正确");
+                }
+            }
         } else {
-            // 处理 值[表名.字段名] 的情况
-            int index = input.indexOf('[');
-            try {
-                value = input.substring(0, index);
-                tableAndField = input.substring(index + 1, input.length() - 1);
-            } catch (Exception e) {
-                throw new BizException("检索表达式错误,请检查后重新提交");
+            if (!input.substring(right + 1).isBlank()) {
+                throw invalid("字段后存在多余内容");
             }
-            String[] parts = tableAndField.split("\\.");
-            String tableName = parts[0];
-            String fieldName = parts[1];
-
-            // First check for PREFIX pattern (ends with * but doesn't start with *)
+            value = input.substring(0, left).trim();
             if (value.endsWith("*") && !value.startsWith("*")) {
-                relation = Symbol.RelationalEnum.PREFIX;
-                value = value.substring(0, value.length() - 1); // Remove the trailing *
+                operator = Symbol.RelationalEnum.PREFIX;
+                value = value.substring(0, value.length() - 1);
             } else {
-                // Fall back to regex matching for other cases
-                relation = Symbol.RelationalEnum.getByRegex(value);
-                if (relation == null) {
-                    relation = Symbol.RelationalEnum.EQ;
+                operator = Symbol.RelationalEnum.getByRegex(value);
+                if (operator == null) {
+                    operator = Symbol.RelationalEnum.EQ;
                 }
             }
-            if (i == 0) {
-                TableFieldInfo tableAndFieldCode = mysqlMetaCache.findTableAndFieldCode(tableName, fieldName);
-                if (tableAndFieldCode == null) {
-                    throw new BizException("表或字段不存在");
+        }
+        if (operator == Symbol.RelationalEnum.PREFIX && value.startsWith("*")) {
+            value = value.substring(1);
+        }
+        if (operator == Symbol.RelationalEnum.BETWEEN) {
+            String[] bounds = value.split(",", -1);
+            if (bounds.length != 2 || bounds[0].isBlank() || bounds[1].isBlank()) {
+                throw invalid("BETWEEN 需要两个区间值");
+            }
+            value = bounds[0].trim() + "," + bounds[1].trim();
+        }
+        if (value.isBlank() && operator != Symbol.RelationalEnum.IS_NOT_NULL) {
+            throw invalid("检索值不能为空");
+        }
+        TableFieldInfo metadata = mysqlMetaCache.findTableAndFieldCode(names[0], names[1]);
+        if (metadata == null) {
+            throw new BizException("表或字段不存在");
+        }
+        return QueryNode.builder().indexName(names[0]).indexNameEn(metadata.getTableCode())
+                .fieldName(names[1]).fieldNameEn(metadata.getFieldCode()).fieldType(metadata.getFieldType())
+                .operator(operator).value(value).build();
+    }
+
+    private static BizException invalid(String message) {
+        return new BizException("检索表达式错误：" + message);
+    }
+
+    /** OR := AND (OR AND)*; AND := primary (AND primary)*. */
+    private final class Parser {
+        private final String input;
+        private int pos;
+        private int conditions;
+
+        private Parser(String input) {
+            this.input = input == null ? "" : input;
+        }
+
+        ExpressionNode parse() {
+            ExpressionNode result = or(0);
+            skipWhitespace();
+            if (pos != input.length()) {
+                throw invalid("括号不匹配或缺少 AND / OR");
+            }
+            return result;
+        }
+
+        private ExpressionNode or(int depth) {
+            List<ExpressionNode> nodes = new ArrayList<>();
+            nodes.add(and(depth));
+            while (consumeLogic("OR")) {
+                nodes.add(and(depth));
+            }
+            return ExpressionNode.group(Symbol.LogicEnum.OR, nodes);
+        }
+
+        private ExpressionNode and(int depth) {
+            List<ExpressionNode> nodes = new ArrayList<>();
+            nodes.add(primary(depth));
+            while (consumeLogic("AND")) {
+                nodes.add(primary(depth));
+            }
+            return ExpressionNode.group(Symbol.LogicEnum.AND, nodes);
+        }
+
+        private ExpressionNode primary(int depth) {
+            skipWhitespace();
+            if (depth > 32) {
+                throw invalid("条件分组最多嵌套 32 层");
+            }
+            if (pos < input.length() && input.charAt(pos) == '(') {
+                pos++;
+                ExpressionNode node = or(depth + 1);
+                skipWhitespace();
+                if (pos >= input.length() || input.charAt(pos++) != ')') {
+                    throw invalid("缺少右括号");
                 }
-                QueryNode root = new QueryNode(tableName, tableAndFieldCode.getTableCode(), fieldName,
-                        tableAndFieldCode.getFieldCode(), tableAndFieldCode.getFieldType(), relation, value, null, null);
-                queryNodes.add(root);
-            } else {
-                TableFieldInfo tableAndFieldCode = mysqlMetaCache.findTableAndFieldCode(tableName, fieldName);
-                if (tableAndFieldCode == null) {
-                    throw new BizException("表或字段不存在");
+                return node;
+            }
+            int start = pos;
+            boolean field = false;
+            boolean seenField = false;
+            boolean quoted = false;
+            boolean escaped = false;
+            int valueParens = 0;
+            while (pos < input.length()) {
+                char c = input.charAt(pos);
+                if (quoted) {
+                    if (escaped) {
+                        escaped = false;
+                    } else if (c == '\\') {
+                        escaped = true;
+                    } else if (c == '"') {
+                        quoted = false;
+                    }
+                    pos++;
+                    continue;
                 }
-                QueryNode root = new QueryNode(tableName, tableAndFieldCode.getTableCode(), fieldName,
-                        tableAndFieldCode.getFieldCode(), tableAndFieldCode.getFieldType(), relation, value, logicEnums.get(i - 1), null);
-                queryNodes.add(root);
+                if (!field && seenField && c == '"') {
+                    quoted = true;
+                    pos++;
+                    continue;
+                }
+                if (!field && valueParens == 0
+                        && (c == ')' || isLogic("AND") || isLogic("OR"))) {
+                    break;
+                }
+                if (c == '[') {
+                    if (field || seenField) {
+                        throw invalid("条件之间缺少 AND / OR");
+                    }
+                    field = true;
+                } else if (c == ']') {
+                    if (!field) {
+                        throw invalid("字段括号不匹配");
+                    }
+                    field = false;
+                    seenField = true;
+                } else if (!field && c == '(') {
+                    valueParens++;
+                } else if (!field && c == ')' && valueParens > 0) {
+                    valueParens--;
+                }
+                pos++;
             }
-        }
-    }
-
-    /**
-     * 从输入字符串中提取操作符
-     */
-    private String extractRelation(String input) {
-        // 支持的操作符列表
-        String[] supportedRelations = {"BETWEEN", ">=", "<=", ">", "<", "=", "PREFIX"};
-
-        for (String rel : supportedRelations) {
-            if (input.startsWith(rel)) {
-                return rel;
+            if (field || quoted || valueParens != 0 || start == pos || ++conditions > 256) {
+                throw invalid("条件不完整或条件数量超过 256");
             }
+            return ExpressionNode.leaf(parseCondition(input.substring(start, pos).trim()));
         }
 
-        throw new IllegalArgumentException("Unsupported relation in input: " + input);
-    }
-
-    public List<QueryNode> parseConditionToQueries(String condition) {
-        // 正则表达式，匹配条件，例如 "table1.name like '五'" 或 "table2.age > 12"
-        List<QueryNode> queryNodes = new ArrayList<>();
-
-        // 先按 AND 和 OR 分割条件
-        String[] conditions = condition.split("\\s+(AND|OR)\\s+");
-
-        // 用于构建查询树
-        // 正则表达式匹配 AND 或 OR 操作符
-        Pattern pattern2 = Pattern.compile("\\s+(AND|OR)\\s+");
-        Matcher matcher2 = pattern2.matcher(condition);
-
-        // 用来存储操作符（AND 或 OR）
-        List<Symbol.LogicEnum> operators = new ArrayList<>();
-
-        // 找到匹配的操作符并添加到列表
-        while (matcher2.find()) {
-            operators.add(Symbol.LogicEnum.valueOf(matcher2.group(1)));  // 捕获的操作符是AND或OR
-        }
-
-        for (int i = 0; i < conditions.length; i++) {
-            String subCondition = conditions[i];
-            parseInput(subCondition, operators, i, queryNodes);
-        }
-        List<QueryNode> queryNodesGroupBy = mergeConditions(queryNodes);
-        // 输出结果
-        for (QueryNode node : queryNodesGroupBy) {
-            System.out.println("===node===" + node);
-        }
-        return queryNodesGroupBy;
-    }
-
-    /**
-     * merge node
-     *
-     * @param nodes nodes
-     * @return nodes
-     */
-    public static List<QueryNode> mergeConditions(List<QueryNode> nodes) {
-        Map<String, QueryNode> mergedMap = new LinkedHashMap<>();
-
-        for (QueryNode node : nodes) {
-            String tableName = node.getIndexName();
-            if (mergedMap.containsKey(tableName)) {
-                // 如果已经存在相同表名的条件，则合并
-                QueryNode existingNode = mergedMap.get(tableName);
-                existingNode.addMergedCondition(node);
-            } else {
-                // 否则直接放入Map中
-                mergedMap.put(tableName, node);
+        private void skipWhitespace() {
+            while (pos < input.length() && Character.isWhitespace(input.charAt(pos))) {
+                pos++;
             }
         }
 
-        // 将Map中的值转换为List
-        return new ArrayList<>(mergedMap.values());
+        private boolean consumeLogic(String logic) {
+            skipWhitespace();
+            if (!isLogic(logic)) {
+                return false;
+            }
+            pos += logic.length();
+            return true;
+        }
+
+        private boolean isLogic(String logic) {
+            int end = pos + logic.length();
+            return input.regionMatches(true, pos, logic, 0, logic.length())
+                    && (pos == 0 || Character.isWhitespace(input.charAt(pos - 1)) || input.charAt(pos - 1) == ')')
+                    && (end == input.length() || Character.isWhitespace(input.charAt(end)) || input.charAt(end) == '(');
+        }
     }
 }
-
-

@@ -1,21 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { history, useDispatch } from '@umijs/max';
-import { Input, Transfer, Tree, Space, Button, Spin, message } from 'antd';
+import { Input, Transfer, Tree, Space, Button, Spin, message, Radio } from 'antd';
 import { ProForm, ProFormInstance, ProFormRadio, ProFormSelect } from '@ant-design/pro-components';
 import { difference } from 'lodash';
 import {
     getPageClassify,
 } from '@/services/fieldManage/table'
 import {
-    getTreeListData,
-    getLogicSymbolList,
-    getRelationalSymbolList
+    getTreeListData
 } from '@/services/home/api'
 import type { TransferItem } from 'antd/es/transfer';
 import type { DataNode } from 'antd/es/tree';
 import { setSessionVal } from '@/utils';
 
-import TemplateETable, { DataSourceType } from './TemplateETable'
+import { buildExpression, newRowId, validateRows } from './conditionExpression'
+import TemplateETable, { DataSourceType, ConditionTableRef } from './TemplateETable'
 import TemplateSave from './TemplateSave'
 import './index.less'
 
@@ -23,6 +22,7 @@ const { Search } = Input
 
 interface SearchHighLevelProps {
     isHome: boolean;
+    initialExpression?: string;
     handleFinish: (val: string) => void;
 }
 
@@ -35,13 +35,13 @@ const generateTree = (treeNodes: DataNode[] = [], checkedKeys: string[] = []): D
     }))
 
 const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
-    const { isHome, handleFinish } = props
+    const { isHome, handleFinish, initialExpression } = props
+    const [mode, setMode] = useState<"visual" | "text">("visual")
+    const [customExpression, setCustomExpression] = useState(initialExpression || "")
     const formRef = useRef<ProFormInstance>()
-    const childRef = useRef()
+    const childRef = useRef<ConditionTableRef>(null)
     const dispatch = useDispatch()
     const [searchName, setSearchName] = useState('')
-    const [relationList, setRelationList] = useState<API.CommonListType[]>([])// 逻辑符号列表
-    const [logicList, setLogicList] = useState<API.CommonListType[]>([])// 关系符号列表
     const [saveTransferData, setSaveTransferData] = useState<TransferItem[]>([])
     const [transferData, setTransferData] = useState<TransferItem[]>([])
     const [classifyId, setClassifyId] = useState('')
@@ -50,28 +50,13 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     const [saveTreeData, setSaveTreeData] = useState<HOMEAPI.TreeItemType[]>([])
     const [treeData, setTreeData] = useState<HOMEAPI.TreeItemType[]>([])
     const [targetKeys, setTargetKeys] = useState<string[]>([])
-    const [editableRowKeys, setEditableRowKeys] = useState<React.Key[]>([])// 表格编辑状态的 key
     const [alreadyTableData, setAlreadyTableData] = useState<DataSourceType[]>([])// 已经选择的数据
-    const [eTableFormData, setETableFormData] = useState<STEMPLATEAPI.TemplateField[]>([])
+    const [eTableFormData, setETableFormData] = useState<DataSourceType[]>([])
     const [pageLoading, setPageLoading] = useState(false)
-    const [previewData, setPreviewData] = useState('')
+    const previewData = buildExpression(alreadyTableData)
     const [showModalForm, setShowModalForm] = useState(false)
     const transferDataSource: TransferItem[] = []
     const transferDataSource1: TransferItem[] = []
-    // 获取 逻辑符号列表
-    const handleRelationList = async () => {
-        const { code, data } = await getRelationalSymbolList()
-        if (code === 0) {
-            setRelationList(data)
-        }
-    }
-    // 获取 关系符号列表
-    const handleLogicSymbolList = async () => {
-        const { code, data } = await getLogicSymbolList()
-        if (code === 0) {
-            setLogicList(data)
-        }
-    }
     // 得到 Transfer 的 ALL 数据
     const flatten = (list: DataNode[] = []) => {
         list.forEach((item: any) => {
@@ -171,56 +156,51 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
 
     // 检索/另存为模版（点击事件）
     const actionClick = (num: number) => {
-        const cRef: any = childRef?.current
-        cRef?.getTableData().then((tableValues: STEMPLATEAPI.TemplateField[]) => {
-            setETableFormData(tableValues)
-            switch (num) {
-                case 1:// 检索
-                    if (isHome) {
-                        setSessionVal('searchVal', previewData)
-                        dispatch({ type: "searchModel/reset" })
-                        history.push(
-                            {
-                                pathname: '/home/searchList',
-                                search: `?searchParams=${previewData}`
-                            }
-                        )
-                    } else {
-                        handleFinish(previewData)
-                    }
-
-                    break;
-                default:// 另存为模版
-                    setShowModalForm(true)
-                    break;
+        const expression = mode === 'text' ? customExpression.trim() : previewData
+        const error = mode === 'visual' ? validateRows(alreadyTableData) : (!expression ? '表达式不能为空' : '')
+        if (error) {
+            message.warning(error)
+            return
+        }
+        if (num === 1) {
+            if (isHome) {
+                setSessionVal('searchVal', expression)
+                dispatch({ type: "searchModel/reset" })
+                history.push({ pathname: '/home/searchList', search: '?searchParams=' + encodeURIComponent(expression) })
+            } else {
+                handleFinish(expression)
             }
-        })
+        } else {
+            setETableFormData(alreadyTableData)
+            setShowModalForm(true)
+        }
     }
 
     // 穿梭框回调
     const onChange = (keys: string[]) => {
-        const cRef: any = childRef?.current
-        cRef?.clearTableData()
+        childRef.current?.clearTableData()
         // if (keys.length <= 20) {
-        const targetKeyList = [...new Set(keys)]
-        const list: DataSourceType[] = structuredClone(alreadyTableData)
-        const aleradyKeys = alreadyTableData.map((item: DataSourceType) => item.fieldId)
-        const keyList = difference(keys, aleradyKeys)
+        const targetKeyList = [...new Set(keys.map(String))]
+        const list: DataSourceType[] = structuredClone(alreadyTableData.filter(row => targetKeyList.includes(String(row.fieldId))))
+        const aleradyKeys = alreadyTableData.map(item => String(item.fieldId))
+        const keyList = difference(targetKeyList, aleradyKeys)
 
         keyList.forEach(item => {
             saveTransferData.forEach((child: TransferItem) => {
-                if (item === child.key && item !== (saveTreeData?.filter(children => children.key === item)[0]?.key)) {
+                if (item === String(child.key) && !saveTreeData.some(parent => String(parent.key) === item)) {
                     list.push({
                         ...child,
-                        fieldId: child.key as React.Key,
+                        fieldId: String(child.key),
+                        rowId: newRowId(),
+                        relation: 0,
                         logic:0,
                         selectField: '[' + getTreeNodeInfo(child.key!, saveTreeData)['title'] + '.' + child.fieldName + ']',
                     })
                 }
             })
         })
-        setTargetKeys(targetKeyList)
-        setEditableRowKeys(targetKeyList)
+        const selectedFields = [...new Set(list.map(row => String(row.fieldId)))]
+        setTargetKeys(selectedFields)
         setAlreadyTableData(list)
         // } else {
         //     message.error('一次最多选20个字段')
@@ -229,23 +209,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
 
     // 编辑表格回调（删除、输入）
     const handleChange = (data: DataSourceType[]) => {
-        const previewStr = data.map((item, index) => {
-            const relationVal = (relationList.filter(child => child.code === item.relation))[0]?.name as string
-            const logicVal = (logicList.filter(child => child.code === item.logic))[0]?.name
-            const relationValList = ['=', 'IS NOT NULL', 'LIKE']
-            const itemVal =
-                (relationValList.includes(relationVal) ? (item.fieldVal ?
-                    ((relationVal === 'LIKE' ? '*' : '') + item.fieldVal + (relationVal === 'LIKE' ? '*' : '')) : '') : '') +
-                (item.selectField) +
-                (relationValList.includes(relationVal) ? '' : relationVal ? relationVal : '') +
-                (relationValList.includes(relationVal) ? '' : item.fieldVal ? item.fieldVal : '') +
-                ((data.length - 1) > index ? (logicVal ? ('  ' + logicVal + '  ') : '') : '')
-
-            return itemVal
-        }).join('')
-        setPreviewData(previewStr)
-
-        const keys = data.map(item => (item.fieldId)) as string[]
+        const keys = data.map(item => String(item.fieldId))
         const keyList = [...new Set(keys)]
         
         setTargetKeys(keyList)
@@ -257,7 +221,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         let nodeObj = {}
         list.forEach(item => {
             item.children?.forEach(child => {
-                if (key === child.key) {
+                if (String(key) === String(child.key)) {
                     nodeObj = isChild ? { ...child } : { ...item }
                 }
             })
@@ -266,14 +230,23 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         return nodeObj as HOMEAPI.TreeItemType
     }
     useEffect(() => {
-        handleRelationList()
-        handleLogicSymbolList()
         handlePageClassify()
     }, [])
 
     return (
         <Spin spinning={pageLoading}>
-            <Transfer
+            <Radio.Group value={mode} onChange={event => {
+                if (event.target.value === 'text' && !customExpression && previewData) setCustomExpression(previewData)
+                setMode(event.target.value)
+            }} style={{ marginBottom: 12 }} optionType="button" buttonStyle="solid"
+                options={[{ label: '可视化条件', value: 'visual' }, { label: '自定义表达式', value: 'text' }]} />
+            {mode === 'text' ? (
+                <><Button size="small" disabled={!previewData} onClick={() => setCustomExpression(previewData)}
+                    style={{ marginBottom: 8 }}>使用可视化条件</Button>
+                <Input.TextArea rows={12} value={customExpression}
+                    onChange={event => setCustomExpression(event.target.value)}
+                    placeholder="([表名.字段名]=值 AND [表名.字段名]>10) OR ([表名.字段名]=值)" /></>
+            ) : <><Transfer
                 className="search-high-transfer"
                 dataSource={transferData}
                 targetKeys={targetKeys}
@@ -358,7 +331,6 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
                                 <TemplateETable
                                     ref={childRef}
                                     eTableData={alreadyTableData}
-                                    editableKeys={editableRowKeys}
                                     handleChange={handleChange}
                                 />
                             )
@@ -374,12 +346,13 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
                     </span>
                 }
             </div>
+            </>}
             <div className="search-high-footer">
                 <Space size="large">
                     <Button type="primary" onClick={() => actionClick(1)}>
                         开始检索
                     </Button>
-                    <Button onClick={() => actionClick(2)}>
+                    <Button disabled={mode === 'text'} onClick={() => actionClick(2)}>
                         另存为模版
                     </Button>
                 </Space>

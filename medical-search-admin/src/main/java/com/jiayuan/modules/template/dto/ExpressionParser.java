@@ -1,6 +1,8 @@
 package com.jiayuan.modules.template.dto;
 
 import cn.hutool.core.collection.CollectionUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import com.jiayuan.common.constant.Symbol;
@@ -8,6 +10,8 @@ import com.jiayuan.common.utils.EnumExtendUtil;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
+import com.jiayuan.common.exception.BizException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -20,6 +24,24 @@ import java.util.stream.Collectors;
  * @Date: 创建时间 2024/11/7
  */
 public class ExpressionParser {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static String quoteValue(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.indexOf('[') >= 0 || value.indexOf(']') >= 0 || value.indexOf('(') >= 0
+                || value.indexOf(')') >= 0 || value.indexOf('"') >= 0 || value.indexOf('\\') >= 0
+                || value.matches("(?is).*(?:^|\\s)(?:AND|OR)(?:$|\\s).*")) {
+            try {
+                return MAPPER.writeValueAsString(value);
+            } catch (JsonProcessingException e) {
+                throw new BizException("模板检索值格式错误", e);
+            }
+        }
+        return value;
+    }
+
 
 
     /**
@@ -29,6 +51,11 @@ public class ExpressionParser {
      */
     public static void parseExpressionOfOptimized(TemplateDTO template) {
         List<TemplateFieldDTO> fieldList = template.getTemplateFieldDTOList();
+        TemplateSearchConfig config = TemplateSearchConfig.parse(template.getSearchConfig());
+        if (config != null && config.getConditionGroups() != null) {
+            template.setExpression(buildGroupedExpression(fieldList, config.getConditionGroups()));
+            return;
+        }
 
         Map<String, List<TemplateFieldDTO>> map = fieldList.stream().filter(field -> StrUtil.isNotBlank(field.getMainTableCode())).collect(Collectors.groupingBy(TemplateFieldDTO::getMainTableCode));
         Map<String, List<TemplateFieldDTO>> map1 = fieldList.stream().filter(field -> StrUtil.isBlank(field.getMainTableCode())).collect(Collectors.groupingBy(TemplateFieldDTO::getTableCode));
@@ -51,6 +78,37 @@ public class ExpressionParser {
         template.setExpression(root.toString());
     }
 
+
+    /** Preserve explicit row order and grouping, rather than regrouping by table. */
+    static String buildGroupedExpression(List<TemplateFieldDTO> fields, List<List<Integer>> groups) {
+        if (fields == null || fields.size() != groups.size() || fields.isEmpty()) {
+            throw new BizException("模板条件与分组数量不一致");
+        }
+        List<TemplateFieldDTO> sorted = fields.stream()
+                .sorted(Comparator.comparing(TemplateFieldDTO::getSort, Comparator.nullsLast(Integer::compareTo)))
+                .collect(Collectors.toList());
+        StringBuilder expression = new StringBuilder();
+        for (int i = 0; i < sorted.size(); i++) {
+            List<Integer> path = groups.get(i);
+            List<Integer> previous = i == 0 ? Collections.emptyList() : groups.get(i - 1);
+            List<Integer> next = i + 1 == groups.size() ? Collections.emptyList() : groups.get(i + 1);
+            TemplateFieldDTO field = sorted.get(i);
+            Symbol.RelationalEnum relation = EnumExtendUtil.valueOf(Symbol.RelationalEnum.class, field.getRelation());
+            expression.append("(".repeat(path.size() - TemplateSearchConfig.commonPrefix(previous, path)))
+                    .append("[").append(field.getTableName()).append(".").append(field.getFieldName()).append("]")
+                    .append(relation.getName());
+            if (relation == Symbol.RelationalEnum.LIKE) {
+                expression.append(quoteValue("*" + field.getFieldVal() + "*"));
+            } else if (relation != Symbol.RelationalEnum.IS_NOT_NULL) {
+                expression.append(quoteValue(field.getFieldVal()));
+            }
+            expression.append(")".repeat(path.size() - TemplateSearchConfig.commonPrefix(path, next)));
+            if (i + 1 < sorted.size()) {
+                expression.append(" ").append(EnumExtendUtil.valueOf(Symbol.LogicEnum.class, field.getLogic()).getName()).append(" ");
+            }
+        }
+        return expression.toString();
+    }
 
     /**
      * 表达式解析

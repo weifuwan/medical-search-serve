@@ -356,7 +356,7 @@ const SearchInput: React.FC<SearchInputProps> = (props) => {
         title="高级检索"
         width="1300px"
         isModalOpen={isModalOpen}
-        ChildNode={() => <SearchAdvanced isHome={size === 'large'} handleFinish={handleFinish} />}
+        ChildNode={() => <SearchAdvanced isHome={size === 'large'} initialExpression={searchVal} handleFinish={handleFinish} />}
         confirmLoading={confirmLoading}
         handleOk={handleOk}
         handleCancel={handleCancel}
