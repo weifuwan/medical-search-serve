@@ -10,7 +10,7 @@ import {
 } from '@/services/home/api'
 import type { TransferItem } from 'antd/es/transfer';
 import type { DataNode } from 'antd/es/tree';
-import { setSessionVal } from '@/utils';
+import { getSessionVal, setSessionVal } from '@/utils';
 
 import { buildExpression, expressionToRows, newRowId, validateExpression, validateRows } from './conditionExpression'
 import TemplateETable, { DataSourceType, ConditionTableRef } from './TemplateETable'
@@ -167,6 +167,13 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         }
         if (num === 1) {
             if (isHome) {
+                // 保存可视化条件原始行，重新打开时优先直接恢复，不依赖字段名反向匹配。
+                if (mode === 'visual') {
+                    setSessionVal('searchAdvancedState', {
+                        expression,
+                        rows: alreadyTableData,
+                    })
+                }
                 // 同步父级搜索框状态，确保再次打开高级搜索时拿到本次提交的表达式。
                 handleFinish(expression)
                 setSessionVal('searchVal', expression)
@@ -231,8 +238,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         handlePageClassify()
     }, [])
 
-    // 高级搜索重新打开时，将搜索框中的表达式恢复到可视化条件表。
-    // 等字段树加载完成后再解析，避免字段元数据尚未就绪导致误判。
+    // 优先恢复上次提交时保存的可视化条件行，避免仅凭表达式重新猜测字段元数据。
     useEffect(() => {
         if (!fieldTreeReady || restoredExpressionRef.current === (initialExpression || '')) return
 
@@ -246,12 +252,20 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
             return
         }
 
+        const saved = getSessionVal('searchAdvancedState') as
+            { expression?: string; rows?: DataSourceType[] } | null
+        if (saved?.expression === expression && Array.isArray(saved.rows) && saved.rows.length) {
+            setAlreadyTableData(saved.rows.map(row => ({ ...row, groupPath: row.groupPath || [] })))
+            setMode('visual')
+            return
+        }
+
         try {
             const rows = expressionToRows(expression, saveTransferData as any[])
             setAlreadyTableData(rows)
             setMode('visual')
         } catch {
-            // 普通检索语句或包含当前字段列表之外字段的表达式，保留原文并切到文本模式。
+            // 无法映射到当前字段列表时保留原始表达式，不丢失用户输入。
             setAlreadyTableData([])
             setMode('text')
         }
