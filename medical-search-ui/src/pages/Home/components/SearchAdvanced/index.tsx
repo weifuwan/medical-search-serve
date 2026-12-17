@@ -240,7 +240,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
 
     // 优先恢复上次提交时保存的可视化条件行，避免仅凭表达式重新猜测字段元数据。
     useEffect(() => {
-        if (!fieldTreeReady || restoredExpressionRef.current === (initialExpression || '')) return
+        if (!fieldTreeReady || !saveTransferData.length || restoredExpressionRef.current === (initialExpression || '')) return
 
         const expression = (initialExpression || '').trim()
         restoredExpressionRef.current = initialExpression || ''
