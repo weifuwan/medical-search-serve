@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { history, useDispatch } from '@umijs/max';
-import { Input, Transfer, Tree, Space, Button, Spin, message, Radio } from 'antd';
+import { Alert, Input, Transfer, Tree, Space, Button, Spin, message, Radio } from 'antd';
 import { ProForm, ProFormInstance, ProFormRadio, ProFormSelect } from '@ant-design/pro-components';
 import { difference } from 'lodash';
 import {
@@ -13,7 +13,7 @@ import type { TransferItem } from 'antd/es/transfer';
 import type { DataNode } from 'antd/es/tree';
 import { setSessionVal } from '@/utils';
 
-import { buildExpression, newRowId, validateRows } from './conditionExpression'
+import { buildExpression, expressionToRows, newRowId, validateExpression, validateRows } from './conditionExpression'
 import TemplateETable, { DataSourceType, ConditionTableRef } from './TemplateETable'
 import TemplateSave from './TemplateSave'
 import './index.less'
@@ -54,6 +54,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     const [eTableFormData, setETableFormData] = useState<DataSourceType[]>([])
     const [pageLoading, setPageLoading] = useState(false)
     const previewData = buildExpression(alreadyTableData)
+    const customExpressionError = mode === 'text' ? validateExpression(customExpression) : ''
     const [showModalForm, setShowModalForm] = useState(false)
     const transferDataSource: TransferItem[] = []
     const transferDataSource1: TransferItem[] = []
@@ -157,7 +158,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     // 检索/另存为模版（点击事件）
     const actionClick = (num: number) => {
         const expression = mode === 'text' ? customExpression.trim() : previewData
-        const error = mode === 'visual' ? validateRows(alreadyTableData) : (!expression ? '表达式不能为空' : '')
+        const error = mode === 'visual' ? validateRows(alreadyTableData) : validateExpression(expression)
         if (error) {
             message.warning(error)
             return
@@ -173,6 +174,19 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         } else {
             setETableFormData(alreadyTableData)
             setShowModalForm(true)
+        }
+    }
+
+    // 将自定义表达式解析为现有可视化条件行，复用已有条件组结构。
+    const handleConvertToVisual = () => {
+        try {
+            const rows = expressionToRows(customExpression, saveTransferData as any[])
+            setAlreadyTableData(rows)
+            setTargetKeys([...new Set(rows.map(row => String(row.fieldId)))])
+            setMode('visual')
+            message.success('已转换为可视化条件')
+        } catch (error) {
+            message.warning(error instanceof Error ? error.message : '表达式无法转换为可视化条件')
         }
     }
 
@@ -236,16 +250,29 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     return (
         <Spin spinning={pageLoading}>
             <Radio.Group value={mode} onChange={event => {
-                if (event.target.value === 'text' && !customExpression && previewData) setCustomExpression(previewData)
+                if (event.target.value === 'text') setCustomExpression(previewData)
                 setMode(event.target.value)
             }} style={{ marginBottom: 12 }} optionType="button" buttonStyle="solid"
                 options={[{ label: '可视化条件', value: 'visual' }, { label: '自定义表达式', value: 'text' }]} />
             {mode === 'text' ? (
-                <><Button size="small" disabled={!previewData} onClick={() => setCustomExpression(previewData)}
-                    style={{ marginBottom: 8 }}>使用可视化条件</Button>
-                <Input.TextArea rows={12} value={customExpression}
-                    onChange={event => setCustomExpression(event.target.value)}
-                    placeholder="([表名.字段名]=值 AND [表名.字段名]>10) OR ([表名.字段名]=值)" /></>
+                <>
+                    <Space style={{ marginBottom: 8 }}>
+                        <Button size="small" disabled={!previewData} onClick={() => setCustomExpression(previewData)}>
+                            使用可视化条件
+                        </Button>
+                        <Button size="small" type="primary" disabled={!!customExpressionError}
+                            onClick={handleConvertToVisual}>
+                            转为可视化条件
+                        </Button>
+                    </Space>
+                    <Input.TextArea rows={12} value={customExpression}
+                        status={customExpressionError ? 'error' : undefined}
+                        onChange={event => setCustomExpression(event.target.value)}
+                        placeholder="([表名.字段名]=值 AND [表名.字段名]>10) OR ([表名.字段名]=值)" />
+                    {customExpressionError && (
+                        <Alert style={{ marginTop: 8 }} type="error" showIcon message={customExpressionError} />
+                    )}
+                </>
             ) : <><Transfer
                 className="search-high-transfer"
                 dataSource={transferData}
