@@ -66,6 +66,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
               const newChildren = item.children.map((child: any)=>{
                 child.tableCode = item.tableCode
                 child.tableName = item.tableName
+                child.tableTitle = item.title
                 return child
               })
 
@@ -83,6 +84,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
               const newChildren = item.children.map((child: any)=>{
                 child.tableCode = item.tableCode
                 child.tableName = item.tableName
+                child.tableTitle = item.title
                 return child
               })
 
