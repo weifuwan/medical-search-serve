@@ -133,12 +133,12 @@ class ConditionExpressionParser {
 
   private parseCondition(condition: string): ExpressionNode {
     const match = condition.match(
-      /^\\[([^\\].]+)\\.([^\\]]+)\\]\\s*(IS\\s+NOT\\s+NULL|BETWEEN|PREFIX|LIKE|>=|<=|!=|<>|=|>|<)([\\s\\S]*)$/i,
+      /^\[([^\].]+)\.([^\]]+)\]\s*(IS\s+NOT\s+NULL|BETWEEN|PREFIX|LIKE|>=|<=|!=|<>|=|>|<)([\s\S]*)$/i,
     );
     if (!match) this.fail('条件格式错误，应为 [表名.字段名]关系符号检索值');
 
     const [, table, field, rawOperator, rawValue] = match;
-    const operator = rawOperator.toUpperCase().replace(/\\s+/g, ' ');
+    const operator = rawOperator.toUpperCase().replace(/\s+/g, ' ');
     const relationByOperator: Record<string, number> = {
       '=': 0, '!=': 1, '>': 2, '>=': 3, '<': 4, '<=': 5,
       PREFIX: 6, 'IS NOT NULL': 7, LIKE: 10, BETWEEN: 11, '<>': 12,
@@ -180,12 +180,12 @@ class ConditionExpressionParser {
   private isLogicAt(position: number, logic: string): boolean {
     const end = position + logic.length;
     return this.source.slice(position, end).toUpperCase() === logic
-      && (position === 0 || /\\s|\\)/.test(this.source[position - 1]))
-      && (end === this.source.length || /\\s|\\(/.test(this.source[end]));
+      && (position === 0 || /\s|\)/.test(this.source[position - 1]))
+      && (end === this.source.length || /\s|\(/.test(this.source[end]));
   }
 
   private skipWhitespace() {
-    while (this.position < this.source.length && /\\s/.test(this.source[this.position])) this.position++;
+    while (this.position < this.source.length && /\s/.test(this.source[this.position])) this.position++;
   }
 
   private fail(message: string): never {
@@ -210,7 +210,7 @@ export const expressionToRows = (expression: string, fields: ExpressionField[]):
 
   const append = (node: ExpressionNode, path: number[], isRoot = false): { start: number; end: number } => {
     if (node.type === 'condition') {
-      const match = node.field.match(/^\\[([^\\].]+)\\.([^\\]]+)\\]$/);
+      const match = node.field.match(/^\[([^\].]+)\.([^\]]+)\]$/);
       const field = fields.find(item => (item.tableTitle === match?.[1] || item.tableName === match?.[1]) && item.fieldName === match?.[2]);
       if (!field || field.key == null) {
         throw new Error('字段「' + match?.[1] + '.' + match?.[2] + '」不在当前可选字段列表中，请先检查字段权限或分类');
