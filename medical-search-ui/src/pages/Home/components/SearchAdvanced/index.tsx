@@ -50,6 +50,8 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     const [alreadyTableData, setAlreadyTableData] = useState<DataSourceType[]>([])// 已经选择的数据
     const [eTableFormData, setETableFormData] = useState<DataSourceType[]>([])
     const [pageLoading, setPageLoading] = useState(false)
+    const [fieldTreeReady, setFieldTreeReady] = useState(false)
+    const restoredExpressionRef = useRef<string | null>(null)
     const previewData = buildExpression(alreadyTableData)
     const customExpressionError = mode === 'text' ? validateExpression(customExpression) : ''
     const [showModalForm, setShowModalForm] = useState(false)
@@ -117,6 +119,7 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         
         setTreeData(data)
         setTransferData(flatten(data))
+        setFieldTreeReady(true)
         if (!saveTransferData.length) {
             setSaveTreeData(data)
             setSaveTransferData(flatten1(data))
@@ -164,6 +167,8 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         }
         if (num === 1) {
             if (isHome) {
+                // 同步父级搜索框状态，确保再次打开高级搜索时拿到本次提交的表达式。
+                handleFinish(expression)
                 setSessionVal('searchVal', expression)
                 dispatch({ type: "searchModel/reset" })
                 history.push({ pathname: '/home/searchList', search: '?searchParams=' + encodeURIComponent(expression) })
@@ -225,6 +230,32 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     useEffect(() => {
         handlePageClassify()
     }, [])
+
+    // 高级搜索重新打开时，将搜索框中的表达式恢复到可视化条件表。
+    // 等字段树加载完成后再解析，避免字段元数据尚未就绪导致误判。
+    useEffect(() => {
+        if (!fieldTreeReady || restoredExpressionRef.current === (initialExpression || '')) return
+
+        const expression = (initialExpression || '').trim()
+        restoredExpressionRef.current = initialExpression || ''
+        setCustomExpression(expression)
+
+        if (!expression) {
+            setAlreadyTableData([])
+            setMode('visual')
+            return
+        }
+
+        try {
+            const rows = expressionToRows(expression, saveTransferData as any[])
+            setAlreadyTableData(rows)
+            setMode('visual')
+        } catch {
+            // 普通检索语句或包含当前字段列表之外字段的表达式，保留原文并切到文本模式。
+            setAlreadyTableData([])
+            setMode('text')
+        }
+    }, [fieldTreeReady, initialExpression, saveTransferData])
 
     return (
         <Spin spinning={pageLoading}>
