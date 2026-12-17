@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { history, useDispatch } from '@umijs/max';
 import { Alert, Input, Transfer, Tree, Space, Button, Spin, message, Radio } from 'antd';
 import { ProForm, ProFormInstance, ProFormRadio, ProFormSelect } from '@ant-design/pro-components';
-import { difference } from 'lodash';
 import {
     getPageClassify,
 } from '@/services/fieldManage/table'
@@ -48,7 +47,6 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
     const [pageClassifyData, setPageClassifyData] = useState<API.CommonSelectType[]>([])
     const [saveTreeData, setSaveTreeData] = useState<HOMEAPI.TreeItemType[]>([])
     const [treeData, setTreeData] = useState<HOMEAPI.TreeItemType[]>([])
-    const [targetKeys, setTargetKeys] = useState<string[]>([])
     const [alreadyTableData, setAlreadyTableData] = useState<DataSourceType[]>([])// 已经选择的数据
     const [eTableFormData, setETableFormData] = useState<DataSourceType[]>([])
     const [pageLoading, setPageLoading] = useState(false)
@@ -183,7 +181,6 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         try {
             const rows = expressionToRows(customExpression, saveTransferData as any[])
             setAlreadyTableData(rows)
-            setTargetKeys([...new Set(rows.map(row => String(row.fieldId)))])
             setMode('visual')
             message.success('已转换为可视化条件')
         } catch (error) {
@@ -191,44 +188,25 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
         }
     }
 
-    // 穿梭框回调
-    const onChange = (keys: string[]) => {
-        childRef.current?.clearTableData()
-        // if (keys.length <= 20) {
-        const targetKeyList = [...new Set(keys.map(String))]
-        const list: DataSourceType[] = structuredClone(alreadyTableData.filter(row => targetKeyList.includes(String(row.fieldId))))
-        const aleradyKeys = alreadyTableData.map(item => String(item.fieldId))
-        const keyList = difference(targetKeyList, aleradyKeys)
-
-        keyList.forEach(item => {
-            saveTransferData.forEach((child: TransferItem) => {
-                if (item === String(child.key) && !saveTreeData.some(parent => String(parent.key) === item)) {
-                    list.push({
-                        ...child,
-                        fieldId: String(child.key),
-                        rowId: newRowId(),
-                        relation: 0,
-                        logic:0,
-                        selectField: '[' + getTreeNodeInfo(child.key!, saveTreeData)['title'] + '.' + child.fieldName + ']',
-                    })
-                }
-            })
-        })
-        const selectedFields = [...new Set(list.map(row => String(row.fieldId)))]
-        setTargetKeys(selectedFields)
-        setAlreadyTableData(list)
-        // } else {
-        //     message.error('一次最多选20个字段')
-        // }
+    // 点击字段即新增一条独立条件；同一字段允许重复添加。
+    const addFieldCondition = (field: TransferItem) => {
+        if (!field.fieldName) return
+        const tableTitle = (field as any).tableTitle || getTreeNodeInfo(field.key!, saveTreeData).title
+        const row: DataSourceType = {
+            ...(field as any),
+            fieldId: String(field.key),
+            rowId: newRowId(),
+            relation: 0,
+            logic: 0,
+            selectField: '[' + tableTitle + '.' + field.fieldName + ']',
+            groupPath: [],
+        }
+        setAlreadyTableData(current => [...current, row])
     }
 
     // 编辑表格回调（删除、输入）
     const handleChange = (data: DataSourceType[]) => {
-        const keys = data.map(item => String(item.fieldId))
-        const keyList = [...new Set(keys)]
-        
-        setTargetKeys(keyList)
-        setAlreadyTableData(data)// 已经选择的数据
+        setAlreadyTableData(data)
     }
 
     // 根据当前 tree key 获取 item 节点信息
@@ -277,18 +255,19 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
             ) : <><Transfer
                 className="search-high-transfer"
                 dataSource={transferData}
-                targetKeys={targetKeys}
+                targetKeys={[]}
                 render={item => item.title!}
                 showSelectAll={false}
-                onChange={onChange}
-                selectAllLabels={[<span>{targetKeys.length}/{saveTransferData.length}项</span>, <span>{alreadyTableData.length}项</span>]}
+                selectAllLabels={[
+                    <span>{saveTransferData.filter(item => !!item.fieldName).length}项</span>,
+                    <span>{alreadyTableData.length}项</span>
+                ]}
                 titles={[<h4>选择字段</h4>, <h4>已选择结果</h4>]}
                 oneWay
             >
                 {
-                    ({ direction, selectedKeys, onItemSelectAll, onItemSelect, filteredItems }) => {
+                    ({ direction }) => {
                         if (direction === 'left') {
-                            const checkedKeys = [...selectedKeys, ...targetKeys]
                             return (
                                 <>
                                     <ProForm
@@ -330,25 +309,16 @@ const SearchHighLevel: React.FC<SearchHighLevelProps> = (props) => {
                                         onChange={searchValChange}
                                     />
                                     <Tree
-                                        checkable
                                         blockNode
                                         height={312}
                                         defaultExpandAll
-                                        checkedKeys={checkedKeys}
+                                        selectedKeys={[]}
                                         treeData={generateTree(treeData)}
-                                        onCheck={(_, { node: { key, checked } }) => {
-                                            const fatherList = treeData.filter(item => key === item.key)
-                                            const isCheck = !checked
-                                            // if (fatherList.length > 0) {
-                                            const keys = _ as string[]
-                                            const diffKeys = isCheck
-                                                ? difference(keys, selectedKeys)
-                                                : difference(selectedKeys, keys)
-
-                                            onItemSelectAll(diffKeys as string[], isCheck)
-                                            // } else {
-                                            //     onItemSelect(key as string, isCheck);
-                                            // }
+                                        onSelect={(_, { node }) => {
+                                            const field = saveTransferData.find(item =>
+                                                String(item.key) === String(node.key) && !!item.fieldName
+                                            )
+                                            if (field) addFieldCondition(field)
                                         }}
                                     />
                                 </>
