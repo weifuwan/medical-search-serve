@@ -591,7 +591,7 @@ const SearchList: React.FC = () => {
       </div>
       {isShow360View ? (
         <iframe
-          src={`http://10.10.102.41:8888/index.html#/query?patientId=${patientId}&organizationCode=001&userId=${loginId}&systemQuery=CDR`}
+          src={`https://192.168.1.124:8988/index.html#/query?patientId=${patientId}&organizationCode=001&userId=${loginId}&systemQuery=CDR`}
           style={{
             position: 'absolute',
             left: 0,

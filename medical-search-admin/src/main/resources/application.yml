@@ -19,7 +19,7 @@ medical-search:
     keyword-config-user-id: ${MEDICAL_SEARCH_PATIENT_API_KEYWORD_CONFIG_USER_ID:0}
   sso:
     # 与 RDR 配置相同的随机密钥，仅由后端读取。
-    shared-secret: ${CLINICAL_SEARCH_SSO_SHARED_SECRET:}
+    shared-secret: ${CLINICAL_SEARCH_SSO_SHARED_SECRET:85e21361e9174e15fe6ab2a22c46e32d638aa59edb02fc4f4f102452af4d7125}
 
 knife4j:
   enable: true

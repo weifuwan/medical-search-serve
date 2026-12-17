@@ -222,7 +222,7 @@ export const request = {
   // baseURL: 'http://171.223.208.184:20000'// 此处配置基本路径
   // baseURL: 'http://192.168.30.143:20000'// 此处配置基本路径
   // baseURL: 'http://10.231.30.201:20000'// 此处配置基本路径
-  // baseURL: 'http://172.16.2.80:8082'// 172.16.2.80
+//   baseURL: 'http://172.16.2.80:8082'// 172.16.2.80
   // baseURL: 'http://10.10.102.12:8080'// 绵阳环境
   baseURL: 'http://localhost:8080', // 本地测试环境
   // baseURL: 'http://192.168.1.115:8082'// wfw base url
