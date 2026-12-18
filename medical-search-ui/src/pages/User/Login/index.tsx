@@ -85,6 +85,7 @@ const Login: React.FC = () => {
         const timestampText = readParam('timestamp') ?? '';
         const timestamp = Number(timestampText);
         const signature = readParam('signature') ?? '';
+        const expression = readParam('expression') ?? '';
 
         // 签名参数只用于本次兑换，立即从地址栏移除，避免留在浏览器历史中。
         keys.forEach((key) => {
@@ -117,7 +118,15 @@ const Login: React.FC = () => {
             setSessionVal('searchVal', '');
             setToken(data.token);
             setLocalVal('autoLogin', false);
-            history.push(jumpPath);
+            // 先经过权限初始化页面，再携带科研检索表达式跳转。
+            if (expression.trim()) {
+              history.replace({
+                pathname: jumpPath,
+                search: `?expression=${encodeURIComponent(expression)}`,
+              });
+            } else {
+              history.push(jumpPath);
+            }
             return;
           }
           setLoginError(msg || '单点登录失败，请从科研数据中心重新进入');
