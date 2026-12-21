@@ -1,6 +1,6 @@
 package com.jiayuan.modules.research.service;
 
-import com.jiayuan.modules.research.dto.MysqlDailyStatisticsDTO;
+import com.jiayuan.modules.research.dto.OracleDailyStatisticsDTO;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
 
 import java.util.List;
@@ -18,7 +18,7 @@ public interface ResearchStatisticsService {
 
     String lastUpdateTime();
 
-    long totalMysqlExecutionDataCount();
+    long totalOracleExecutionDataCount();
 
-    List<MysqlDailyStatisticsDTO> dailyMysqlExecutionDataCount(ResearchStatisticsRequest request);
+    List<OracleDailyStatisticsDTO> dailyOracleExecutionDataCount(ResearchStatisticsRequest request);
 }
