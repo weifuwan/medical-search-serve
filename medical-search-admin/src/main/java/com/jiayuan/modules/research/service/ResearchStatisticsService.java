@@ -1,6 +1,9 @@
 package com.jiayuan.modules.research.service;
 
+import com.jiayuan.modules.research.dto.MysqlDailyStatisticsDTO;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
+
+import java.util.List;
 
 /**
  * 科研数据中心基础统计服务。
@@ -14,4 +17,8 @@ public interface ResearchStatisticsService {
     long totalFields();
 
     String lastUpdateTime();
+
+    long totalMysqlExecutionDataCount();
+
+    List<MysqlDailyStatisticsDTO> dailyMysqlExecutionDataCount(ResearchStatisticsRequest request);
 }
