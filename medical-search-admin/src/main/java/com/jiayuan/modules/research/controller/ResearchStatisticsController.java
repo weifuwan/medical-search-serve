@@ -1,6 +1,7 @@
 package com.jiayuan.modules.research.controller;
 
 import com.jiayuan.common.utils.Result;
+import com.jiayuan.modules.research.dto.MysqlDailyStatisticsDTO;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
 import com.jiayuan.modules.research.service.ResearchStatisticsService;
 import io.swagger.annotations.Api;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.annotation.Resource;
+import java.util.List;
 
 /**
  * 科研数据中心基础统计接口。
@@ -45,5 +47,17 @@ public class ResearchStatisticsController {
     @ApiOperation("最近就诊日期，按 visit_date 最大值")
     public Result<String> lastUpdateTime() {
         return Result.ok(researchStatisticsService.lastUpdateTime());
+    }
+
+    @GetMapping("mysql/total")
+    @ApiOperation("MySQL任务执行数据总量，汇总 task_execution.execution_data_count")
+    public Result<Long> totalMysqlExecutionDataCount() {
+        return Result.ok(researchStatisticsService.totalMysqlExecutionDataCount());
+    }
+
+    @GetMapping("mysql/daily")
+    @ApiOperation("MySQL任务执行数据量按天统计")
+    public Result<List<MysqlDailyStatisticsDTO>> dailyMysqlExecutionDataCount(@ModelAttribute ResearchStatisticsRequest request) {
+        return Result.ok(researchStatisticsService.dailyMysqlExecutionDataCount(request));
     }
 }
