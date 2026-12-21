@@ -81,65 +81,52 @@ curl -G "http://127.0.0.1:8080/medical-search-admin/research/statistics/total-pa
 - 索引暂无有效就诊日期时返回 null。
 
 
-## MySQL 任务执行数据量统计
 
-这两个接口读取 Yak Data Platform 的 MySQL 表 `task_execution`，只返回聚合指标，不返回任务执行明细。
+## Yak Ops 任务执行数据量统计（Oracle）
 
-### 总数据量
+统计数据不再从 Yak Ops 的 MySQL `task_execution` 直接读取。科研数据中心在自己的 Oracle 数据库中维护独立指标表，由 Yak Ops 在任务执行完成后写入。
 
-`GET /mysql/total`
+### 接口
 
-统计所有执行记录的 `execution_data_count` 总和，不按执行状态过滤：
+| 方法 | 路径 | 参数 | 说明 |
+|---|---|---|---|
+| GET | `/oracle/total` | 无 | 汇总指标表中所有执行记录的数据量 |
+| GET | `/oracle/daily` | `startDate`、`endDate` | 按任务实际开始日期分组汇总 |
 
-```sql
-SELECT COALESCE(SUM(execution_data_count), 0)
-FROM task_execution;
-```
+完整路径：
 
-### 按日统计
+- `/medical-search-admin/research/statistics/oracle/total`
+- `/medical-search-admin/research/statistics/oracle/daily?startDate=2026-12-01&endDate=2026-12-21`
 
-`GET /mysql/daily`
+每日统计日期范围为闭区间日期，SQL 使用开始日零点（包含）至结束日次日零点（不包含）。没有执行记录的日期不返回。
 
-参数为必填：
+### Oracle 指标表
 
-| 参数 | 类型 | 说明 |
+执行 `deploy/1.0.3/20261221-yak-execution-metric-oracle.sql`，在科研数据中心 Oracle schema 中创建：
+
+`CBDSES_YAK_EXECUTION_METRIC`
+
+| 字段 | 类型 | 说明 |
 |---|---|---|
-| `startDate` | yyyy-MM-dd | 开始日期，包含当天 |
-| `endDate` | yyyy-MM-dd | 结束日期，包含当天 |
+| `EXECUTION_ID` | VARCHAR2(128) | Yak Ops 执行实例 ID，主键，用于幂等写入 |
+| `TASK_ID` | VARCHAR2(128) | Yak Ops 任务定义 ID |
+| `EXECUTION_DATA_COUNT` | NUMBER(19,0) | 本次执行处理的数据量 |
+| `EXECUTION_START_TIME` | TIMESTAMP(6) | 任务实际开始时间 |
+| `CREATE_TIME` | TIMESTAMP(6) | 指标记录写入时间 |
 
-按 `execution_start_time` 所属日期分组，对每天的 `execution_data_count` 求和。查询范围采用左闭右开区间：开始日期当天零点（包含）至结束日期次日零点（不包含）。没有执行记录的日期不返回。
+表上有执行开始时间索引，供日期范围统计使用。
 
-响应数据示例：
+### 数据写入约定
 
-```json
-[
-  {
-    "statDate": "2026-12-18",
-    "totalCount": 120000
-  },
-  {
-    "statDate": "2026-12-19",
-    "totalCount": 350000
-  }
-]
-```
+Yak Ops 每次执行完成后写入一条记录。使用 `EXECUTION_ID` 作为唯一键，建议采用 SQL 文件中的 Oracle `MERGE` 示例实现幂等写入，避免任务重试或回调重复导致重复累计。
 
-### 数据源要求与统计口径
+- `EXECUTION_DATA_COUNT` 写入该次执行最终的数据量。
+- `EXECUTION_START_TIME` 写入任务实际开始时间，而不是回调到达时间。
+- 总量接口对全部记录的 `EXECUTION_DATA_COUNT` 求和。
+- 日统计按 `EXECUTION_START_TIME` 分组求和。
+- 不区分成功、失败状态；写入指标表的记录均纳入累计。
+- 这里是执行量累计，同一批业务数据多次执行会重复累计，不代表业务表当前物理行数。
 
-- 使用独立的可选 MySQL 数据源 `jyDataPlatformDataSource`，不复用 medical-search-serve 的 `master` 数据源（不同部署环境的 master 可能是 Oracle 或业务库）。
-- `execution_data_count` 为 NULL 的记录由 SQL SUM 忽略；空表或无有效数值时总量返回 0。
-- 不过滤 SUCCESS、FAILURE、RUNNING 等执行状态，按表内所有记录累计。
-- 这里统计的是任务执行记录上报的数据量累计值，不是业务表当前去重后的物理行数；同一批业务数据被多次执行时会重复累计。
+### 数据源
 
-### Yak Data Platform 数据库连接配置
-
-为避免与 medical-search-serve 自身的 Oracle/MySQL 主数据源混用，需要单独配置 Yak Data Platform 的 MySQL 连接。通过环境变量注入，不在仓库中保存数据库账号或密码：
-
-```bash
-JY_DATASOURCE_URL='jdbc:mysql://<mysql-host>:3306/<database>?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true'
-JY_DATASOURCE_USERNAME='<username>'
-JY_DATASOURCE_PASSWORD='<password>'
-JY_DATASOURCE_DRIVER_CLASS_NAME='com.mysql.cj.jdbc.Driver'
-```
-
-其中 URL、用户名和密码为启用该数据源的必需配置；Driver 可省略，默认使用 `com.mysql.cj.jdbc.Driver`。未配置时应用仍可正常启动，但调用上述 MySQL 统计接口会返回明确的未配置数据源错误。
+DAO 使用项目已有动态数据源 `meta`（Oracle），不新增外部数据库连接配置。部署环境需要确保 `meta` 指向创建上述指标表的 Oracle schema，并为应用账号授予该表的 SELECT 权限。
