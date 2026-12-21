@@ -1,7 +1,7 @@
 package com.jiayuan.modules.research.controller;
 
 import com.jiayuan.common.utils.Result;
-import com.jiayuan.modules.research.dto.MysqlDailyStatisticsDTO;
+import com.jiayuan.modules.research.dto.OracleDailyStatisticsDTO;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
 import com.jiayuan.modules.research.service.ResearchStatisticsService;
 import io.swagger.annotations.Api;
@@ -49,15 +49,15 @@ public class ResearchStatisticsController {
         return Result.ok(researchStatisticsService.lastUpdateTime());
     }
 
-    @GetMapping("mysql/total")
-    @ApiOperation("MySQL任务执行数据总量，汇总 task_execution.execution_data_count")
-    public Result<Long> totalMysqlExecutionDataCount() {
+    @GetMapping("oracle/total")
+    @ApiOperation("Oracle任务执行数据总量，汇总 task_execution.execution_data_count")
+    public Result<Long> totalOracleExecutionDataCount() {
         return Result.ok(researchStatisticsService.totalMysqlExecutionDataCount());
     }
 
-    @GetMapping("mysql/daily")
+    @GetMapping("oracle/daily")
     @ApiOperation("MySQL任务执行数据量按天统计")
-    public Result<List<MysqlDailyStatisticsDTO>> dailyMysqlExecutionDataCount(@ModelAttribute ResearchStatisticsRequest request) {
+    public Result<List<MysqlDailyStatisticsDTO>> dailyOracleExecutionDataCount(@ModelAttribute ResearchStatisticsRequest request) {
         return Result.ok(researchStatisticsService.dailyMysqlExecutionDataCount(request));
     }
 }
