@@ -25,7 +25,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
 
     private final ResearchStatisticsEsComponent esComponent;
     private final TableFieldService tableFieldService;
-    private final MysqlExecutionStatisticsDao oracleExecutionStatisticsDao;
+    private final OracleExecutionStatisticsDao oracleExecutionStatisticsDao;
 
     @Override
     public long totalPatients(ResearchStatisticsRequest request) {
@@ -49,7 +49,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
 
     @Override
     public long totalOracleExecutionDataCount() {
-        Long total = mysqlExecutionStatisticsDao.sumExecutionDataCount();
+        Long total = oracleExecutionStatisticsDao.sumExecutionDataCount();
         if (total == null) {
             return 0L;
         }
@@ -57,7 +57,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
     }
 
     @Override
-    public List<MysqlDailyStatisticsDTO> dailyOracleExecutionDataCount(ResearchStatisticsRequest request) {
+    public List<OracleDailyStatisticsDTO> dailyOracleExecutionDataCount(ResearchStatisticsRequest request) {
         ResearchStatisticsRequest normalized = normalize(request);
         if (StringUtils.isBlank(normalized.getStartDate()) || StringUtils.isBlank(normalized.getEndDate())) {
             throw new BizException("按日统计必须同时提供 startDate 和 endDate");
@@ -67,7 +67,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
         LocalDate endDateExclusive = LocalDate.parse(normalized.getEndDate()).plusDays(1);
         LocalDateTime startTime = startDate.atStartOfDay();
         LocalDateTime endTime = endDateExclusive.atStartOfDay();
-        return mysqlExecutionStatisticsDao.sumExecutionDataCountByDay(startTime, endTime);
+        return oracleExecutionStatisticsDao.sumExecutionDataCountByDay(startTime, endTime);
     }
 
     private ResearchStatisticsRequest normalize(ResearchStatisticsRequest request) {
