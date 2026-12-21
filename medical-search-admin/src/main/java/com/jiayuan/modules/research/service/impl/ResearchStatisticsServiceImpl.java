@@ -2,6 +2,8 @@ package com.jiayuan.modules.research.service.impl;
 
 import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.research.component.ResearchStatisticsEsComponent;
+import com.jiayuan.modules.research.dao.MysqlExecutionStatisticsDao;
+import com.jiayuan.modules.research.dto.MysqlDailyStatisticsDTO;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
 import com.jiayuan.modules.research.service.ResearchStatisticsService;
 import com.jiayuan.modules.template.service.TableFieldService;
@@ -10,6 +12,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.time.format.DateTimeParseException;
 
 /**
@@ -21,6 +25,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
 
     private final ResearchStatisticsEsComponent esComponent;
     private final TableFieldService tableFieldService;
+    private final MysqlExecutionStatisticsDao mysqlExecutionStatisticsDao;
 
     @Override
     public long totalPatients(ResearchStatisticsRequest request) {
@@ -40,6 +45,29 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
     @Override
     public String lastUpdateTime() {
         return esComponent.lastUpdateTime();
+    }
+
+    @Override
+    public long totalMysqlExecutionDataCount() {
+        Long total = mysqlExecutionStatisticsDao.sumExecutionDataCount();
+        if (total == null) {
+            return 0L;
+        }
+        return total;
+    }
+
+    @Override
+    public List<MysqlDailyStatisticsDTO> dailyMysqlExecutionDataCount(ResearchStatisticsRequest request) {
+        ResearchStatisticsRequest normalized = normalize(request);
+        if (StringUtils.isBlank(normalized.getStartDate()) || StringUtils.isBlank(normalized.getEndDate())) {
+            throw new BizException("按日统计必须同时提供 startDate 和 endDate");
+        }
+
+        LocalDate startDate = LocalDate.parse(normalized.getStartDate());
+        LocalDate endDateExclusive = LocalDate.parse(normalized.getEndDate()).plusDays(1);
+        LocalDateTime startTime = startDate.atStartOfDay();
+        LocalDateTime endTime = endDateExclusive.atStartOfDay();
+        return mysqlExecutionStatisticsDao.sumExecutionDataCountByDay(startTime, endTime);
     }
 
     private ResearchStatisticsRequest normalize(ResearchStatisticsRequest request) {
