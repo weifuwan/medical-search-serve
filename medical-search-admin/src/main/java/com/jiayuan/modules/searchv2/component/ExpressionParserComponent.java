@@ -598,7 +598,7 @@ public class ExpressionParserComponent {
         return getMatchedVisitNos(buildKeywordExpression(buildList, keyword));
     }
 
-    private String buildKeywordExpression(List<FieldDTO> buildList, String keyword) {
+    String buildKeywordExpression(List<FieldDTO> buildList, String keyword) {
         if (buildList == null || buildList.isEmpty()) {
             throw new BizException("没有设置默认匹配规则");
         }

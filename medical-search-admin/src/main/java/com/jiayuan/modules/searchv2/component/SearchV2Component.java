@@ -33,6 +33,25 @@ public class SearchV2Component {
     private final ExpressionParserComponent expressionParserComponent;  // Component for parsing search expressions
     private final KeywordMatcher keywordMatcher;  // Component for matching keywords
 
+    private boolean isKeyword(String expression) {
+        return ReUtil.isMatch(Symbol.Type.DATA_SINGLE.getRegex(), expression);
+    }
+
+    // 每个导出任务只展开一次关键词，保证分页使用相同的匹配字段。
+    public String resolveExportExpression(String expression) {
+        if (StrUtil.isBlank(expression)) {
+            throw new BizException("检索表达式不能为空");
+        }
+        if (!isKeyword(expression)) {
+            return expression;
+        }
+        SearchRequest request = new SearchRequest();
+        request.setExpression(expression);
+        SearchDTO dto = SearchDTO.builder().searchRequest(request).build();
+        keywordMatcher.toSetKeywordSearchFields(dto);
+        return expressionParserComponent.buildKeywordExpression(dto.getKeywordSearchFields(), expression);
+    }
+
     /**
      * Run the existing keyword/expression detection pipeline using the current
      * Shiro user context. Kept for callers that rely on normal user authentication.
@@ -57,7 +76,7 @@ public class SearchV2Component {
             throw new BizException("检索表达式不能为空");
         }
         try {
-            boolean keywordMode = ReUtil.isMatch(Symbol.Type.DATA_SINGLE.getRegex(), expression);
+            boolean keywordMode = isKeyword(expression);
             if (keywordMode) {
                 SearchRequest request = new SearchRequest();
                 request.setExpression(expression);
@@ -97,7 +116,7 @@ public class SearchV2Component {
 
         try {
             // Check if the expression matches single data pattern
-            final boolean match = ReUtil.isMatch(Symbol.Type.DATA_SINGLE.getRegex(), request.getExpression());
+            final boolean match = isKeyword(request.getExpression());
             // Set search way based on pattern match (KEYWORD or EXPRESSION)
             dto.setSearchWay(match ? SearchWay.KEYWORD : SearchWay.EXPRESSION);
 

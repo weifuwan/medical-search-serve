@@ -38,6 +38,7 @@ import com.jiayuan.modules.search.excel.ExcelExport;
 import com.jiayuan.modules.search.request.SearchRequest;
 import com.jiayuan.modules.search.service.ResultFieldService;
 import com.jiayuan.modules.searchv2.component.ExpressionParserComponent;
+import com.jiayuan.modules.searchv2.component.SearchV2Component;
 import com.jiayuan.modules.searchv2.modal.NodeQueryVo;
 import com.jiayuan.modules.searchv2.modal.SearchVo;
 import com.jiayuan.modules.security.user.SecurityUser;
@@ -87,6 +88,7 @@ public class ExportSearchResultServiceImpl extends CrudServiceImpl<ExportSearchR
     private final ExportSearchFieldService exportSearchFieldService;
     private final ExportRecordService exportRecordService;
     private final ExpressionParserComponent expressionParserComponent;
+    private final SearchV2Component searchV2Component;
 
     private static final int PAGE_SIZE = 100;
 
@@ -275,16 +277,21 @@ public class ExportSearchResultServiceImpl extends CrudServiceImpl<ExportSearchR
         }, threadPoolTaskExecutor);
     }
 
+    private void runExportAsync(Runnable task) {
+        // 展示字段和关键词匹配规则都依赖发起导出的用户，任务结束后由 Shiro 恢复线程上下文。
+        threadPoolTaskExecutor.execute(SecurityUser.getSubject().associateWith(task));
+    }
+
     @Override
     public void seniorForExportV2(Long taskRecordId, String searchName, ExportSearchResultDTO searchResult) {
-        CompletableFuture.runAsync(() -> {
-            final List<FieldDTO> columnList = resultFieldService.getUserShowFieldList();
+        runExportAsync(() -> {
             ExportRecordDTO endRecordDTO = new ExportRecordDTO();
             endRecordDTO.setId(taskRecordId);
 
-            String expression = searchResult.getExpression();
             String uniqueId = Seq.getId(Seq.uploadSeqType);
             try {
+                final List<FieldDTO> columnList = resultFieldService.getUserShowFieldList();
+                final String expression = searchV2Component.resolveExportExpression(searchResult.getExpression());
 
                 SearchRequest build = SearchRequest
                         .builder()
@@ -338,7 +345,7 @@ public class ExportSearchResultServiceImpl extends CrudServiceImpl<ExportSearchR
                 System.gc(); // 最后执行一次GC
             }
 
-        }, threadPoolTaskExecutor);
+        });
     }
 
 
@@ -441,18 +448,18 @@ public class ExportSearchResultServiceImpl extends CrudServiceImpl<ExportSearchR
 
     @Override
     public void basicForExportV2(Long taskRecordId, String searchName, ExportSearchResultDTO searchResult) {
-        CompletableFuture.runAsync(() -> {
+        runExportAsync(() -> {
 
             int maxPage = 30;
 
-            final List<FieldDTO> columnList = resultFieldService.getUserShowFieldList();
             int total = 0;
             ExportRecordDTO endRecordDTO = new ExportRecordDTO();
             endRecordDTO.setId(taskRecordId);
 
-            String expression = searchResult.getExpression();
             String uniqueId = Seq.getId(Seq.uploadSeqType);
             try {
+                final List<FieldDTO> columnList = resultFieldService.getUserShowFieldList();
+                final String expression = searchV2Component.resolveExportExpression(searchResult.getExpression());
 
                 SearchRequest build = SearchRequest
                         .builder()
@@ -544,7 +551,7 @@ public class ExportSearchResultServiceImpl extends CrudServiceImpl<ExportSearchR
             }
 
 
-        }, threadPoolTaskExecutor);
+        });
     }
 
 //    /**
