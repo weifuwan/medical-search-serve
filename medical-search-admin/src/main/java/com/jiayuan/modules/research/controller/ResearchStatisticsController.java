@@ -50,14 +50,14 @@ public class ResearchStatisticsController {
     }
 
     @GetMapping("oracle/total")
-    @ApiOperation("Oracle任务执行数据总量，汇总 task_execution.execution_data_count")
+    @ApiOperation("Oracle任务执行数据总量，汇总 CBDSES_YAK_EXECUTION_METRIC.EXECUTION_DATA_COUNT")
     public Result<Long> totalOracleExecutionDataCount() {
-        return Result.ok(researchStatisticsService.totalMysqlExecutionDataCount());
+        return Result.ok(researchStatisticsService.totalOracleExecutionDataCount());
     }
 
     @GetMapping("oracle/daily")
-    @ApiOperation("MySQL任务执行数据量按天统计")
+    @ApiOperation("Yak Ops执行数据量按天统计")
     public Result<List<MysqlDailyStatisticsDTO>> dailyOracleExecutionDataCount(@ModelAttribute ResearchStatisticsRequest request) {
-        return Result.ok(researchStatisticsService.dailyMysqlExecutionDataCount(request));
+        return Result.ok(researchStatisticsService.dailyOracleExecutionDataCount(request));
     }
 }
