@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-import java.time.LocalDateTime;
+import java.sql.Timestamp;
 import java.util.List;
 
 /**
@@ -31,7 +31,7 @@ public interface OracleExecutionStatisticsDao {
             "GROUP BY TRUNC(EXECUTION_START_TIME) " +
             "ORDER BY TRUNC(EXECUTION_START_TIME)")
     List<OracleDailyStatisticsDTO> sumExecutionDataCountByDay(
-            @Param("startTime") LocalDateTime startTime,
-            @Param("endTime") LocalDateTime endTime
+            @Param("startTime") Timestamp startTime,
+            @Param("endTime") Timestamp endTime
     );
 }
