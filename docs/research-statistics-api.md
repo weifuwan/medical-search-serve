@@ -17,8 +17,8 @@
 | GET | `/total-cases` | Long | `ms_visit_record` |
 | GET | `/total-fields` | Long | `cbdses_table_field` |
 | GET | `/last-update-time` | String | `ms_visit_record.visit_date` 最大值 |
-| GET | `/mysql/total` | Long | MySQL `task_execution.execution_data_count` 总和 |
-| GET | `/mysql/daily` | List | MySQL `task_execution` 按执行开始日期汇总 |
+| GET | `/oracle/total` | Long | Oracle `CBDSES_YAK_EXECUTION_METRIC.EXECUTION_DATA_COUNT` 总和 |
+| GET | `/oracle/daily` | List | Oracle `CBDSES_YAK_EXECUTION_METRIC` 按执行开始日期汇总 |
 
 所有接口均使用项目统一的 `Result` 响应包装。
 
