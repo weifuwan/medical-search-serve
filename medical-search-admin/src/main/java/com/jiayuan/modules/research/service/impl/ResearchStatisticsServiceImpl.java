@@ -12,6 +12,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.time.format.DateTimeParseException;
@@ -67,7 +68,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
         LocalDate endDateExclusive = LocalDate.parse(normalized.getEndDate()).plusDays(1);
         LocalDateTime startTime = startDate.atStartOfDay();
         LocalDateTime endTime = endDateExclusive.atStartOfDay();
-        return oracleExecutionStatisticsDao.sumExecutionDataCountByDay(startTime, endTime);
+        return oracleExecutionStatisticsDao.sumExecutionDataCountByDay(Timestamp.valueOf(startTime), Timestamp.valueOf(endTime));
     }
 
     private ResearchStatisticsRequest normalize(ResearchStatisticsRequest request) {
