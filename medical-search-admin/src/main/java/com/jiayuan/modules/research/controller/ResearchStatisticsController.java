@@ -57,7 +57,7 @@ public class ResearchStatisticsController {
 
     @GetMapping("oracle/daily")
     @ApiOperation("Yak Ops执行数据量按天统计")
-    public Result<List<MysqlDailyStatisticsDTO>> dailyOracleExecutionDataCount(@ModelAttribute ResearchStatisticsRequest request) {
+    public Result<List<OracleDailyStatisticsDTO>> dailyOracleExecutionDataCount(@ModelAttribute ResearchStatisticsRequest request) {
         return Result.ok(researchStatisticsService.dailyOracleExecutionDataCount(request));
     }
 }
