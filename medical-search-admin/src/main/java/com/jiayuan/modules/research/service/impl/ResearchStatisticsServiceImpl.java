@@ -2,8 +2,8 @@ package com.jiayuan.modules.research.service.impl;
 
 import com.jiayuan.common.exception.BizException;
 import com.jiayuan.modules.research.component.ResearchStatisticsEsComponent;
-import com.jiayuan.modules.research.dao.MysqlExecutionStatisticsDao;
-import com.jiayuan.modules.research.dto.MysqlDailyStatisticsDTO;
+import com.jiayuan.modules.research.dao.OracleExecutionStatisticsDao;
+import com.jiayuan.modules.research.dto.OracleDailyStatisticsDTO;
 import com.jiayuan.modules.research.dto.ResearchStatisticsRequest;
 import com.jiayuan.modules.research.service.ResearchStatisticsService;
 import com.jiayuan.modules.template.service.TableFieldService;
@@ -25,7 +25,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
 
     private final ResearchStatisticsEsComponent esComponent;
     private final TableFieldService tableFieldService;
-    private final MysqlExecutionStatisticsDao mysqlExecutionStatisticsDao;
+    private final MysqlExecutionStatisticsDao oracleExecutionStatisticsDao;
 
     @Override
     public long totalPatients(ResearchStatisticsRequest request) {
@@ -48,7 +48,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
     }
 
     @Override
-    public long totalMysqlExecutionDataCount() {
+    public long totalOracleExecutionDataCount() {
         Long total = mysqlExecutionStatisticsDao.sumExecutionDataCount();
         if (total == null) {
             return 0L;
@@ -57,7 +57,7 @@ public class ResearchStatisticsServiceImpl implements ResearchStatisticsService 
     }
 
     @Override
-    public List<MysqlDailyStatisticsDTO> dailyMysqlExecutionDataCount(ResearchStatisticsRequest request) {
+    public List<MysqlDailyStatisticsDTO> dailyOracleExecutionDataCount(ResearchStatisticsRequest request) {
         ResearchStatisticsRequest normalized = normalize(request);
         if (StringUtils.isBlank(normalized.getStartDate()) || StringUtils.isBlank(normalized.getEndDate())) {
             throw new BizException("按日统计必须同时提供 startDate 和 endDate");
